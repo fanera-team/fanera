@@ -6,7 +6,16 @@ import { plugin as featureSlicedPlugin } from '@conarti/eslint-plugin-feature-sl
 import { resolve } from 'node:path'
 
 export default tseslint.config(
-  { ignores: ['**/node_modules', '**/dist', '**/*.config.*'] },
+  {
+    // Бэкенд линтует oxlint (`pnpm lint:oxlint`), у него свой набор правил.
+    ignores: [
+      '**/node_modules',
+      '**/dist',
+      '**/storybook-static',
+      '**/*.config.*',
+      'apps/server/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -46,6 +55,28 @@ export default tseslint.config(
       '@conarti/feature-sliced/layers-slices': ['error', { allowTypeImports: false }],
       '@conarti/feature-sliced/public-api': 'error',
       '@conarti/feature-sliced/absolute-relative': 'off',
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXText[value=/[A-Za-zА-Яа-яЁё]/]',
+          message: 'Move user-facing text to translations and render it with t().',
+        },
+        {
+          selector:
+            ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > Literal[value=/[A-Za-zА-Яа-яЁё]/]',
+          message: 'Move user-facing text to translations and render it with t().',
+        },
+        {
+          selector:
+            'JSXAttribute[name.name=/^(placeholder|title|alt|aria-label|aria-description)$/][value.value=/[A-Za-zА-Яа-яЁё]/]',
+          message: 'Move user-facing attribute text to translations and render it with t().',
+        },
+      ],
     },
   },
 )

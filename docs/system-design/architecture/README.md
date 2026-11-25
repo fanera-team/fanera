@@ -80,6 +80,20 @@ src/
 
 Внутри модуля три слоя: `controller` / `gateway` / `processor` (транспорт) → `service` (бизнес-логика) → `repository` (Prisma). **Правило:** проверка прав живёт в одном месте (`access.PermissionService`). HTTP-guard и WS-guard — тонкие обёртки над ним, поэтому «проверить права и в HTTP, и в WS» (требование ТЗ) — это один код, а не два.
 
+Шаблон модуля (на примере `boards`; `repository` появится вместе с Prisma, #32):
+
+```
+src/boards/
+  boards.module.ts       # DI: controller + service + repository
+  boards.controller.ts   # HTTP: Zod-схемы, вызов сервиса, исключения Nest
+  boards.service.ts      # бизнес-логика, не знает про Request/Response
+  boards.repository.ts   # доступ к БД через Prisma, без HTTP и прав
+```
+
+Общие Zod-схемы запросов и ответов, метаданные OpenAPI и типы через `z.infer` лежат вместе в `packages/contracts/src/<область>.ts`. Контроллеры импортируют их через `@fanera/contracts`; локальные папки `dto` для копий контрактов не создаём. Внутренние схемы сервера, например `config/env.schema.ts`, остаются в сервере.
+
+`health/` — минимальный эталон без репозитория. В контроллере и гейтвее нет бизнес-логики и SQL, сервис не принимает `Request`/`Response`, репозиторий не бросает HTTP-исключения, валидация — только Zod, без `class-validator`.
+
 ### Как это ложится на репозиторий
 
 Монорепо на pnpm workspaces (Р-24):
@@ -87,8 +101,9 @@ src/
 | Папка | Что там | Сейчас | Что появится |
 |---|---|---|---|
 | `apps/web` | фронтенд: SPA на React + Vite, TypeScript, Tailwind (Р-65) | каркас из шаблона Vite | каталог, холст, страница доски (T1-10, T2-05, T2-13). Как фронт работает с бэком — [frontend.md](../frontend.md) |
-| `apps/server` | бэкенд: NestJS 12 (ESM, Express, Zod, Vitest) — все три роли из одного кода | одна точка входа `main.ts`, конфиг через Zod, `GET /health`, префикс REST `/api` | три точки входа `main.api.ts` / `main.collab.ts` / `main.worker.ts` (T1-04), Prisma (T1-05), модули фич из списка выше |
-| `packages/contracts` | общие для фронта и бэка zod-схемы и типы: REST, события сокета, модель элемента доски | папка `packages/` пока пустая | T1-09. До него договариваемся по [rest_api.yml](../api/rest_api.yml) и [websocket.md](../api/websocket.md) |
+| `apps/server` | бэкенд: NestJS 12 (ESM, Express, Zod, Vitest) — все три роли из одного кода | одна точка входа `main.ts`, конфиг через Zod, `GET /health`, префикс REST `/api`, Swagger на `/api/docs` | три точки входа `main.api.ts` / `main.collab.ts` / `main.worker.ts` (T1-04), Prisma (T1-05), модули фич из списка выше |
+| `packages/contracts` | общие для фронта и бэка Zod-схемы и типы: REST, события сокета, модель элемента доски | схемы REST первого сценария и `Problem Details` в [`@fanera/contracts`](../../../packages/contracts/README.md), пакет подключён к серверу | подключение потребителей на фронте (T1-09) и расширение пакета по [rest_api.yml](../api/rest_api.yml) и [websocket.md](../api/websocket.md) |
+| `packages/i18n` | общие переводы интерфейса (`ru` и `en`) | JSON-файлы по неймспейсам; фронт импортирует через `@fanera/i18n` | новые ключи по мере фич; правила — [i18n.md](../i18n.md) |
 | `docs/system-design` | эта документация | есть | обновляем вместе с решениями ([decisions.md](../decisions.md)) |
 
 **Куда класть код:**

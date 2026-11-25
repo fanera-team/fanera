@@ -1,13 +1,15 @@
-import { Button } from '@/shared/components/ui/button'
+import { Button } from '@/shared/components/ui'
+import { useTranslation } from 'react-i18next'
 import { useCounterStore } from '../model/counter-store'
 
 export function Counter() {
   const count = useCounterStore((state) => state.count)
+  const { t } = useTranslation('ui')
 
   return (
-    <div className="gap-4 flex items-center justify-center">
-      <div>Count: {count}</div>
-      <div className="gap-2 flex">
+    <div className="gap-4 flex flex-col items-center">
+      <div>{t('demo.count', { count })}</div>
+      <div className="gap-2 flex justify-start">
         <CounterControl type="increment" />
         <CounterControl type="decrement" />
       </div>
@@ -17,6 +19,7 @@ export function Counter() {
 
 function CounterControl({ type }: { type: 'increment' | 'decrement' }) {
   const action = useCounterStore((state) => state[type])
+  const { t } = useTranslation('ui')
 
-  return <Button onClick={action}>{type}</Button>
+  return <Button onClick={action}>{t(`demo.${type}`)}</Button>
 }

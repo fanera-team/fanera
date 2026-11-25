@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AuthModule } from './auth/auth.module.js';
+import { BoardsModule } from './boards/boards.module.js';
 import { envSchema } from './config/env.schema.js';
-import { HealthController } from './health.controller.js';
+import { HealthModule } from './health/health.module.js';
+import { UsersModule } from './users/users.module.js';
+import { WorkspacesModule } from './workspaces/workspaces.module.js';
 
 @Module({
   imports: [
@@ -12,7 +16,11 @@ import { HealthController } from './health.controller.js';
       // .env + process.env проверяются схемой при старте.
       validationSchema: envSchema,
     }),
+    HealthModule,
+    AuthModule,
+    UsersModule,
+    WorkspacesModule,
+    BoardsModule,
   ],
-  controllers: [HealthController],
 })
 export class AppModule {}
