@@ -27,6 +27,11 @@
     "settings": "Settings",
     "signOut": "Sign out"
   },
+  "roles": {
+    "owner": "Owner",
+    "editor": "Editor",
+    "viewer": "Viewer"
+  },
   "showcase": {
     "title": "Component preview",
     "tabsLabel": "Preview sections",
@@ -89,6 +94,14 @@
       "zoom": "Zoom",
       "apply": "Apply",
       "boardSettings": "Board settings"
+    },
+    "workspaceRow": {
+      "baseName": "Fanera team",
+      "baseMeta": "3 boards · 5 members",
+      "editorName": "Learning project",
+      "editorMeta": "2 boards · 4 members",
+      "viewerName": "Personal notes",
+      "viewerMeta": "1 board · 2 members"
     }
   },
   "theme": {

@@ -27,6 +27,11 @@
     "settings": "Настройки",
     "signOut": "Выйти"
   },
+  "roles": {
+    "owner": "Владелец",
+    "editor": "Редактор",
+    "viewer": "Зритель"
+  },
   "showcase": {
     "title": "Проверка компонентов",
     "tabsLabel": "Разделы демонстрации",
@@ -89,6 +94,14 @@
       "zoom": "Масштаб",
       "apply": "Применить",
       "boardSettings": "Настройки доски"
+    },
+    "workspaceRow": {
+      "baseName": "Команда Fanera",
+      "baseMeta": "3 доски · 5 участников",
+      "editorName": "Учебный проект",
+      "editorMeta": "2 доски · 4 участника",
+      "viewerName": "Личные заметки",
+      "viewerMeta": "1 доска · 2 участника"
     }
   },
   "theme": {
