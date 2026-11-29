@@ -68,6 +68,8 @@ export {
   PopoverTrigger,
 } from './popover/popover'
 export { SegmentedToggle } from './segmented-toggle/segmented-toggle'
+export { SaveStatusBadge } from './save-status-badge/save-status-badge'
+export type { SaveStatusBadgeProps, SaveStatusState } from './save-status-badge/save-status-badge'
 export { Spinner } from './spinner/spinner'
 export { StickyColorPicker } from './sticky-color-picker/sticky-color-picker'
 export type { StickyColor, StickyColorPickerProps } from './sticky-color-picker/sticky-color-picker'

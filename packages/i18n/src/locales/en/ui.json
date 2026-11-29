@@ -59,6 +59,12 @@
       "out": "Zoom out",
       "in": "Zoom in",
       "fitAll": "Fit all"
+    },
+    "saveStatus": {
+      "saved": "Saved",
+      "saving": "Saving",
+      "offline": "No connection",
+      "error": "Save failed"
     }
   },
   "stories": {
