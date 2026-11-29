@@ -7,7 +7,7 @@ import { createLogger } from './infra/logger.js';
 /** У каждой роли свой порт: локально три процесса идут рядом, не конфликтуя. */
 export type RolePort = 'API_PORT' | 'COLLAB_PORT' | 'WORKER_PORT';
 
-export type StartRoleOptions = {
+export type StartEntryPointOptions = {
   port: RolePort;
   /**
    * Настройка приложения до старта. Префикс /api, Swagger, CORS и helmet
@@ -21,9 +21,9 @@ export type StartRoleOptions = {
  * конфига и одна строка в лог. Роли отличаются только корневым модулем,
  * поэтому сценарий запуска не должен расходиться между main.*.ts.
  */
-export async function startRole(
+export async function startEntryPoint(
   module: Type<unknown>,
-  options: StartRoleOptions,
+  options: StartEntryPointOptions,
 ): Promise<void> {
   const app = await NestFactory.create(module, { logger: createLogger() });
 

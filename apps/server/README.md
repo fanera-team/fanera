@@ -42,7 +42,7 @@ pnpm --filter server dev:worker   # фоновые задачи (пока тол
 
 ## Как устроено
 
-- `src/main.api.ts`, `src/main.collab.ts`, `src/main.worker.ts` — точки входа трёх ролей. Всё общее — в `src/bootstrap.ts` (`startRole`): логгер, shutdown hooks, порт из конфига, одна строка в лог.
+- `src/main.api.ts`, `src/main.collab.ts`, `src/main.worker.ts` — точки входа трёх ролей. Всё общее — в `src/bootstrap.ts` (`startEntryPoint`): логгер, shutdown hooks, порт из конфига, одна строка в лог.
 - `src/app/*.module.ts` — корневой модуль роли: `ApiModule` подключает фичи, `CollabModule` и `WorkerModule` пока только ядро.
 - `src/core/core.module.ts` — общая часть всех ролей: конфиг из Zod, `/health`, `/metrics`.
 - `src/configure-app.ts` — всё, что настраивается на уровне приложения: префикс `/api`, helmet, CORS, глобальная валидация и Swagger. Его же вызывают e2e-тесты, поэтому новые глобальные настройки добавляются сюда, а не в точку входа.
