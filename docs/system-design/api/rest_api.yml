@@ -236,7 +236,13 @@ paths:
               type: object
               required: [name]
               properties:
-                name: { type: string, maxLength: 100 }
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: >-
+                    Пробелы по краям обрезаются перед проверкой длины;
+                    ограничения 1–100 применяются к обрезанному значению.
       responses:
         '201':
           description: Created
