@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { authResponseSchema } from '@fanera/contracts'
 
+test.use({ locale: 'en-US' })
+
 const mockAuthResponse = authResponseSchema.parse({
   accessToken: 'e2e-access-token',
   expiresIn: 900,
@@ -30,7 +32,7 @@ test('закрепление Sidebar и Header на странице досок'
   await expect(page.getByRole('banner')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Boards' })).toBeVisible()
   await page.getByRole('button', { name: 'User menu' }).click()
-  await expect(page.getByText('Demo User')).toBeVisible()
+  await expect(page.getByText(mockAuthResponse.user.name)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sidebar.getByRole('button', { name: 'Unpin sidebar' })).toBeVisible()
 

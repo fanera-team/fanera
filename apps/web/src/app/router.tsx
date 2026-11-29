@@ -3,6 +3,7 @@ import { AuthGuard, GuestGuard } from '@/features/auth'
 import { BoardsPage } from '@/pages/boards'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
+import { AuthenticatedLayout } from './AuthenticatedLayout'
 
 export const router = createBrowserRouter([
   {
@@ -14,7 +15,12 @@ export const router = createBrowserRouter([
   },
   {
     element: <AuthGuard />,
-    children: [{ path: '/boards', element: <BoardsPage /> }],
+    children: [
+      {
+        element: <AuthenticatedLayout />,
+        children: [{ path: '/boards', element: <BoardsPage /> }],
+      },
+    ],
   },
   { path: '*', element: <Navigate to="/boards" replace /> },
 ])

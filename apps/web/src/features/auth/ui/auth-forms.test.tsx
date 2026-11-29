@@ -1,0 +1,165 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearAccessToken, getAccessToken } from '@/shared/api'
+import { mockAuthResponse } from '@/shared/api/test-fixtures'
+import { i18n } from '@/shared/lib/i18n'
+import { authQueryKey } from '../model/auth-query'
+import { LoginForm } from './LoginForm'
+import { RegisterForm } from './RegisterForm'
+
+const credentials = { email: 'anna@example.com', password: 'test-password' }
+
+function renderForm(form: ReactElement) {
+  const queryClient = new QueryClient()
+  render(<QueryClientProvider client={queryClient}>{form}</QueryClientProvider>)
+  return queryClient
+}
+
+function fillCredentials(email = credentials.email, password = credentials.password) {
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
+  fireEvent.change(screen.getByLabelText('Пароль'), { target: { value: password } })
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage('ru')
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  clearAccessToken()
+  localStorage.clear()
+  sessionStorage.clear()
+})
+
+describe('LoginForm', () => {
+  it('показывает ошибки email и обязательного пароля без запроса', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    renderForm(<LoginForm />)
+    fillCredentials('invalid', '')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    expect(await screen.findByText('Укажите корректный адрес электронной почты')).toBeVisible()
+    expect(screen.getByText('Обязательное поле')).toBeVisible()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [401, 'Неверный email или пароль'],
+    [503, 'Что-то пошло не так. Попробуйте ещё раз.'],
+  ])('локализует ошибку HTTP %s', async (status, message) => {
+    const fetchMock = vi.fn(async () => new Response(null, { status }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderForm(<LoginForm />)
+    fillCredentials()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(getAccessToken()).toBeNull()
+  })
+
+  it('локализует ошибку соединения', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    renderForm(<LoginForm />)
+    fillCredentials()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Войти' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось связаться с сервером')
+  })
+})
+
+describe('RegisterForm', () => {
+  it('проверяет имя после trim и минимальную длину пароля', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    renderForm(<RegisterForm />)
+    fillCredentials(credentials.email, '1234567')
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: '   ' } })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
+
+    expect(await screen.findByText('Обязательное поле')).toBeVisible()
+    expect(screen.getByText('Минимальная длина пароля — 8 символов')).toBeVisible()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('показывает на русском ошибку 409 при занятом email', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 409 })),
+    )
+    renderForm(<RegisterForm />)
+    fillCredentials()
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Анна' } })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Пользователь с таким email уже существует',
+    )
+    expect(getAccessToken()).toBeNull()
+  })
+})
+
+it.each([
+  {
+    form: <LoginForm />,
+    action: 'login',
+    submitLabel: 'Войти',
+    body: { ...credentials, password: 'x' },
+  },
+  {
+    form: <RegisterForm />,
+    action: 'register',
+    submitLabel: 'Зарегистрироваться',
+    body: { ...credentials, name: 'Анна' },
+  },
+])(
+  'отправляет $action, блокирует повторный клик и хранит токен только в памяти',
+  async ({ form, action, submitLabel, body }) => {
+    let finishRequest!: (response: Response) => void
+    const pendingRequest = new Promise<Response>((resolve) => {
+      finishRequest = resolve
+    })
+    const fetchMock = vi.fn((_path: string, _init: RequestInit) => pendingRequest)
+    vi.stubGlobal('fetch', fetchMock)
+    const queryClient = renderForm(form)
+    const user = userEvent.setup()
+    fillCredentials(body.email, body.password)
+    if ('name' in body) {
+      fireEvent.change(screen.getByLabelText('Имя'), { target: { value: `  ${body.name}  ` } })
+    }
+    const localStorageLength = localStorage.length
+    const sessionStorageLength = sessionStorage.length
+
+    const submit = screen.getByRole('button', { name: submitLabel })
+    await user.click(submit)
+    await waitFor(() => expect(submit).toBeDisabled())
+    await user.click(submit)
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      `/api/auth/${action}`,
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual(body)
+
+    finishRequest(Response.json(mockAuthResponse))
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
+    expect(queryClient.getMutationCache().getAll()[0]?.state.data).toEqual(mockAuthResponse.user)
+    expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
+    expect(localStorage.length).toBe(localStorageLength)
+    expect(localStorage.getItem('fanera.locale')).toBe('ru')
+    expect(sessionStorage.length).toBe(sessionStorageLength)
+  },
+)

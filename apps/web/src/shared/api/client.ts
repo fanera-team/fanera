@@ -1,31 +1,11 @@
-import { problemSchema, type Problem } from '@fanera/contracts'
 import { getAccessToken } from './access-token'
+import { throwApiError } from './api-error'
 import { getRefreshInFlight, notifySessionExpired, refreshSession } from './auth'
-
-export class ApiError extends Error {
-  readonly status: number
-  readonly problem: Problem | null
-
-  constructor(status: number, problem: Problem | null, message?: string) {
-    super(message ?? problem?.detail ?? `HTTP ${status}`)
-    this.status = status
-    this.problem = problem
-  }
-}
 
 async function requestOnce(path: string, init: RequestInit, token: string | null) {
   const headers = new Headers(init.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
   return fetch(`/api${path}`, { ...init, headers })
-}
-
-async function throwApiError(response: Response): Promise<never> {
-  let problem: Problem | null = null
-  if (response.headers.get('content-type')?.includes('application/problem+json')) {
-    const parsed = problemSchema.safeParse(await response.json())
-    if (parsed.success) problem = parsed.data
-  }
-  throw new ApiError(response.status, problem)
 }
 
 async function notifyIfTokenIsStillExpired(sentToken: string | null) {
