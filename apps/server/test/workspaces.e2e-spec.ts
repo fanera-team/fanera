@@ -1,10 +1,9 @@
 import { workspaceSchema } from '@fanera/contracts';
-import {
-  UnprocessableEntityException,
-  type INestApplication,
-} from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { IdempotencyRepository } from '../src/common/idempotency/idempotency.repository.js';
@@ -19,6 +18,7 @@ import { WorkspacesService } from '../src/workspaces/workspaces.service.js';
 // Настоящий Postgres: проверяем транзакцию, FK и конкурентную идемпотентность.
 const redis = { ping: vi.fn<() => Promise<void>>() };
 const EMAIL_DOMAIN = '@workspaces.e2e.test';
+const sessions = new Map<string, string>();
 
 class FailingRepository extends WorkspacesRepository {
   override async create(
@@ -48,6 +48,12 @@ describe('Workspaces (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    // До #34 подменяем только источник сессии: guard и Postgres остаются настоящими.
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      const userId = sessions.get(req.get('authorization') ?? '');
+      if (userId) Object.assign(req, { user: { id: userId } });
+      next();
+    });
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
@@ -55,6 +61,7 @@ describe('Workspaces (e2e)', () => {
   });
 
   afterEach(async () => {
+    sessions.clear();
     // Порядок важен из-за FK: ключи → членства → воркспейсы → пользователи.
     await prisma.idempotencyKey.deleteMany({
       where: { user: { email: { endsWith: EMAIL_DOMAIN } } },
@@ -80,9 +87,12 @@ describe('Workspaces (e2e)', () => {
   });
 
   async function createUser(name = 'User') {
-    return prisma.user.create({
+    const user = await prisma.user.create({
       data: { email: `${randomUUID()}${EMAIL_DOMAIN}`, name },
     });
+    const authorization = `Bearer ${randomUUID()}`;
+    sessions.set(authorization, user.id);
+    return { ...user, authorization };
   }
 
   it('создаёт воркспейс и членство owner в одной транзакции', async () => {
@@ -228,56 +238,6 @@ describe('Workspaces (e2e)', () => {
     ).toBe(1);
   });
 
-  it('повтор с тем же ключом и телом возвращает тот же воркспейс', async () => {
-    const user = await createUser();
-    const key = randomUUID();
-
-    const first = await service.create(user.id, { name: 'Команда' }, key);
-    const second = await service.create(user.id, { name: 'Команда' }, key);
-
-    expect(second).toEqual(first);
-    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
-      1,
-    );
-    expect(
-      await prisma.idempotencyKey.count({ where: { userId: user.id } }),
-    ).toBe(1);
-  });
-
-  it('тот же ключ с другим телом возвращает IDEMPOTENCY_KEY_REUSED', async () => {
-    const user = await createUser();
-    const key = randomUUID();
-    await service.create(user.id, { name: 'Первое' }, key);
-
-    const error = await service.create(user.id, { name: 'Второе' }, key).then(
-      () => undefined,
-      (reason: unknown) => reason,
-    );
-
-    expect(error).toBeInstanceOf(UnprocessableEntityException);
-    expect((error as UnprocessableEntityException).getResponse()).toMatchObject(
-      { code: 'IDEMPOTENCY_KEY_REUSED' },
-    );
-    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
-      1,
-    );
-  });
-
-  it('параллельные запросы с одним ключом создают один воркспейс', async () => {
-    const user = await createUser();
-    const key = randomUUID();
-
-    const [first, second] = await Promise.all([
-      service.create(user.id, { name: 'Параллельно' }, key),
-      service.create(user.id, { name: 'Параллельно' }, key),
-    ]);
-
-    expect(second).toEqual(first);
-    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
-      1,
-    );
-  });
-
   it('без ключа создаёт два разных воркспейса', async () => {
     const user = await createUser();
 
@@ -288,5 +248,132 @@ describe('Workspaces (e2e)', () => {
     expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
       2,
     );
+  });
+
+  describe('HTTP', () => {
+    function postWorkspace(authorization: string, body: object, key?: string) {
+      const http = request(app.getHttpServer())
+        .post('/api/workspaces')
+        .set('Authorization', authorization);
+
+      if (key) http.set('Idempotency-Key', key);
+
+      return http.send(body);
+    }
+
+    it('создаёт воркспейс и возвращает его в списке', async () => {
+      const user = await createUser();
+
+      const created = await postWorkspace(user.authorization, {
+        name: '  Fanera  ',
+      }).expect(201);
+
+      expect(created.body).toMatchObject({
+        name: 'Fanera',
+        myRole: 'owner',
+      });
+
+      const list = await request(app.getHttpServer())
+        .get('/api/workspaces')
+        .set('Authorization', user.authorization)
+        .expect(200);
+
+      expect(list.body).toEqual({ items: [created.body] });
+    });
+
+    it('без сессии возвращает 401', async () => {
+      await request(app.getHttpServer()).get('/api/workspaces').expect(401);
+      await request(app.getHttpServer())
+        .post('/api/workspaces')
+        .set('Authorization', 'Bearer invalid')
+        .send({ name: 'Fanera' })
+        .expect(401);
+    });
+
+    it('отклоняет невалидное тело запроса', async () => {
+      const user = await createUser();
+
+      const blank = await postWorkspace(user.authorization, {
+        name: '   ',
+      }).expect(422);
+      expect(blank.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      const extra = await postWorkspace(user.authorization, {
+        name: 'Fanera',
+        ownerId: randomUUID(),
+      }).expect(422);
+      expect(extra.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+
+    it('отклоняет Idempotency-Key, который не является UUID', async () => {
+      const user = await createUser();
+
+      const response = await postWorkspace(
+        user.authorization,
+        { name: 'Fanera' },
+        'not-a-uuid',
+      ).expect(422);
+
+      expect(response.body).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        errors: [{ field: 'Idempotency-Key' }],
+      });
+    });
+
+    it('повтор с тем же ключом возвращает тот же ответ', async () => {
+      const user = await createUser();
+      const key = randomUUID();
+
+      const first = await postWorkspace(
+        user.authorization,
+        { name: 'Fanera' },
+        key,
+      ).expect(201);
+      const second = await postWorkspace(
+        user.authorization,
+        { name: 'Fanera' },
+        key,
+      ).expect(201);
+
+      expect(second.body).toEqual(first.body);
+      expect(
+        await prisma.workspace.count({ where: { ownerId: user.id } }),
+      ).toBe(1);
+    });
+
+    it('тот же ключ с другим телом возвращает 422', async () => {
+      const user = await createUser();
+      const key = randomUUID();
+
+      await postWorkspace(user.authorization, { name: 'Первое' }, key).expect(
+        201,
+      );
+      const response = await postWorkspace(
+        user.authorization,
+        { name: 'Второе' },
+        key,
+      ).expect(422);
+
+      expect(response.body).toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+    });
+
+    it('параллельные запросы с одним ключом создают один воркспейс', async () => {
+      const user = await createUser();
+      const key = randomUUID();
+
+      const [first, second] = await Promise.all([
+        postWorkspace(user.authorization, { name: 'Параллельно' }, key).expect(
+          201,
+        ),
+        postWorkspace(user.authorization, { name: 'Параллельно' }, key).expect(
+          201,
+        ),
+      ]);
+
+      expect(second.body).toEqual(first.body);
+      expect(
+        await prisma.workspace.count({ where: { ownerId: user.id } }),
+      ).toBe(1);
+    });
   });
 });

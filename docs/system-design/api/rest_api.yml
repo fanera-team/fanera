@@ -212,6 +212,7 @@ paths:
     get:
       tags: [workspaces]
       summary: Мои воркспейсы
+      description: Активные воркспейсы, в которых состоит текущий пользователь, с его ролью в каждом. Если их нет, items пуст.
       responses:
         '200':
           description: OK
@@ -219,10 +220,12 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [items]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Workspace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [workspaces]
       summary: Создать воркспейс (создатель — owner)
@@ -249,6 +252,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Workspace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /workspaces/{workspaceId}:
     parameters:
@@ -1242,6 +1247,7 @@ components:
 
     Workspace:
       type: object
+      required: [id, name, myRole, createdAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
