@@ -45,7 +45,7 @@ export function WorkspaceRow({ name, role, meta, initial, onOpen, className }: W
 
       <span className="ml-3.5 min-w-0 gap-1.5 flex flex-1 flex-col">
         <span className="text-foreground leading-5 font-semibold truncate text-[15px]">{name}</span>
-        {meta ? (
+        {meta !== null && meta !== undefined ? (
           <span className="text-muted-foreground text-xs leading-4 truncate">{meta}</span>
         ) : null}
       </span>

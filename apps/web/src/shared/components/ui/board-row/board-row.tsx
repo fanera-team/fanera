@@ -39,12 +39,12 @@ export function BoardRow({ title, meta, people, preview, onOpen, className }: Bo
         <span className="text-foreground leading-5 font-semibold truncate text-[15px]">
           {title}
         </span>
-        {meta ? (
+        {meta !== null && meta !== undefined ? (
           <span className="text-muted-foreground text-xs leading-4 truncate">{meta}</span>
         ) : null}
       </span>
 
-      {people ? (
+      {people !== null && people !== undefined ? (
         <span className="text-muted-foreground ml-2.5 w-37.5 text-xs leading-4 shrink-0 truncate">
           {people}
         </span>
