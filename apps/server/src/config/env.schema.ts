@@ -10,7 +10,7 @@ export const envSchema = z.object({
   // Origin фронта для CORS; .origin убирает лишний "/" в конце, иначе CORS не совпадёт
   WEB_ORIGIN: z
     .url({ protocol: /^https?$/ })
-    .default('http://localhost:3000')
+    .default('http://localhost:5173')
     .transform((value) => new URL(value).origin),
 
   // Postgres из docker-compose.yml; пример — в .env.example

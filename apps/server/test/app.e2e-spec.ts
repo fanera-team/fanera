@@ -73,10 +73,10 @@ describe('App (e2e)', () => {
   it('CORS: разрешает origin фронта', async () => {
     const res = await request(app.getHttpServer())
       .get('/health')
-      .set('Origin', 'http://localhost:3000');
+      .set('Origin', 'http://localhost:5173');
 
     expect(res.headers['access-control-allow-origin']).toBe(
-      'http://localhost:3000',
+      'http://localhost:5173',
     );
   });
 
