@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "dev": "nest start --watch --entryFile main.api",
+    "dev": "pnpm dev:api",
     "dev:api": "nest start --watch --entryFile main.api",
     "dev:collab": "nest start --watch --entryFile main.collab",
     "dev:worker": "nest start --watch --entryFile main.worker",
