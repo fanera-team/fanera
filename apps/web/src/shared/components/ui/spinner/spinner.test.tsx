@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { i18n } from '@/shared/lib/i18n'
+import { i18n } from '@/shared/lib'
 import { Spinner } from './spinner'
 
 describe('Spinner', () => {

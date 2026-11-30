@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import '@/shared/lib/i18n'
+import '@/shared/lib'
 import { Sidebar } from './sidebar'
 
 describe('Sidebar', () => {

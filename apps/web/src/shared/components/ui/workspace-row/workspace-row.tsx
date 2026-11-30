@@ -1,7 +1,7 @@
 import type { Role } from '@fanera/contracts'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cn } from '@/shared/lib/utils'
+import { cn, getInitial } from '@/shared/lib'
 import { Icon } from '../icon/icon'
 
 export interface WorkspaceRowProps {
@@ -11,11 +11,6 @@ export interface WorkspaceRowProps {
   initial?: string
   onOpen: () => void
   className?: string
-}
-
-function getInitial(name: string, initial?: string) {
-  const value = initial?.trim() || name.trim()
-  return Array.from(value)[0]?.toLocaleUpperCase() ?? '?'
 }
 
 export function WorkspaceRow({ name, role, meta, initial, onOpen, className }: WorkspaceRowProps) {

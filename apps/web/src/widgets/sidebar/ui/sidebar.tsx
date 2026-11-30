@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Button, Icon, Logo } from '@/shared/components/ui'
-import { cn } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib'
 
 export interface SidebarSpace {
   id: string

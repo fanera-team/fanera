@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { resolveLanguage } from '@/shared/lib/language'
+import { resolveLanguage } from '@/shared/lib'
 import { SegmentedToggle } from '../segmented-toggle/segmented-toggle'
 
 export function LanguageToggle() {

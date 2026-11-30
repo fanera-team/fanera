@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import '@/shared/lib/i18n'
+import '@/shared/lib'
 import { UiPlayground } from './ui-playground'
 
 describe('UiPlayground', () => {

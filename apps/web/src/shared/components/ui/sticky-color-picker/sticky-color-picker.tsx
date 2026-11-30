@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cn } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib'
 
 export type StickyColor = 'yellow' | 'pink' | 'green' | 'blue'
 

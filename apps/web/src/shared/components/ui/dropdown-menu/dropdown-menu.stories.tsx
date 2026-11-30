@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../confirm-dialog/confirm-dialog'
 import { Toaster } from '../sonner/sonner'
 import { toast } from '../toast/toast'
 import { useTranslation } from 'react-i18next'
-import { i18n } from '@/shared/lib/i18n'
+import { i18n } from '@/shared/lib'
 
 const meta = {
   title: 'Shared/UI/DropdownMenu',

@@ -12,7 +12,7 @@ import {
   Logo,
   ThemeToggle,
 } from '@/shared/components/ui'
-import { cn } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib'
 
 export interface HeaderUser {
   name: string

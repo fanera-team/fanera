@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib'
 import { Button } from '../button/button'
 
 export interface SegmentedToggleOption<Value extends string> {

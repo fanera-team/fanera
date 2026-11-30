@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useThemeStore } from '@/shared/lib/theme-store'
+import { useThemeStore } from '@/shared/lib'
 import { Icon } from '../icon/icon'
 import { SegmentedToggle } from '../segmented-toggle/segmented-toggle'
 

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { i18n } from '@/shared/lib/i18n'
+import { i18n } from '@/shared/lib'
 import { BoardZoomControl } from './board-zoom-control'
 
 beforeAll(async () => {

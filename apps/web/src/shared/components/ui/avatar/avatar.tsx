@@ -1,5 +1,5 @@
 import { Avatar as AvatarPrimitive } from '@base-ui/react/avatar'
-import { cn } from '@/shared/lib/utils'
+import { cn, getInitial } from '@/shared/lib'
 
 const sizes = {
   s: 'size-6 text-[10px]',
@@ -15,7 +15,7 @@ interface AvatarProps extends Omit<AvatarPrimitive.Root.Props, 'children'> {
 
 export function Avatar({ name, size = 'm', className, ...props }: AvatarProps) {
   const label = name.trim()
-  const initial = Array.from(label)[0]?.toLocaleUpperCase() ?? '?'
+  const initial = getInitial(name)
 
   return (
     <AvatarPrimitive.Root

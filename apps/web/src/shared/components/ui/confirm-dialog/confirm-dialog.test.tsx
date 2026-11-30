@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmDialog } from './confirm-dialog'
 import { useTranslation } from 'react-i18next'
-import '@/shared/lib/i18n'
+import '@/shared/lib'
 
 function Harness({ onConfirm, loading = false }: { onConfirm: () => void; loading?: boolean }) {
   const { t } = useTranslation('ui')

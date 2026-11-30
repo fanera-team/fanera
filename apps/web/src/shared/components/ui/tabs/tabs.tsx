@@ -1,5 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { cn } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib'
 
 export interface TabsOption<Value extends string> {
   value: Value

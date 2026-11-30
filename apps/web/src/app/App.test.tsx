@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '@/shared/lib/i18n'
+import '@/shared/lib'
 import App from './App'
 
 afterEach(() => vi.unstubAllGlobals())

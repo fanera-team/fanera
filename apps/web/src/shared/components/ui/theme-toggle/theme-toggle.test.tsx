@@ -1,8 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { i18n } from '@/shared/lib/i18n'
-import { useThemeStore } from '@/shared/lib/theme-store'
+import { i18n, useThemeStore } from '@/shared/lib'
 import { ThemeToggle } from './theme-toggle'
 
 beforeEach(async () => {

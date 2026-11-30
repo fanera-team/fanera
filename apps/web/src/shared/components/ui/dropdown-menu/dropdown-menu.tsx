@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
-import { cn } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib'
 import { Icon } from '../icon/icon'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {

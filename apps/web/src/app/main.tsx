@@ -1,5 +1,5 @@
 import '@/shared/styles/globals.css'
-import '@/shared/lib/i18n'
+import '@/shared/lib'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
