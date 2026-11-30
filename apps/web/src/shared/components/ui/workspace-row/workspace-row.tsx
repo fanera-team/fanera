@@ -1,7 +1,7 @@
 import type { Role } from '@fanera/contracts'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cn, getInitial, hasRenderableContent } from '@/shared/lib'
+import { cn, getInitial, hasRenderableContent } from '@/shared/lib/utils'
 import { Icon } from '../icon/icon'
 
 export interface WorkspaceRowProps {

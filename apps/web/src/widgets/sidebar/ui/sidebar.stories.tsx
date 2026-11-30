@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import '@/shared/lib'
+import '@/shared/lib/i18n'
 import { Sidebar } from './sidebar'
 
 function SidebarDemo({ initiallyPinned, width }: { initiallyPinned: boolean; width: number }) {

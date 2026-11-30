@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast as sonnerToast } from 'sonner'
-import { i18n } from '@/shared/lib'
+import { i18n } from '@/shared/lib/i18n'
 import { Toaster } from '../sonner/sonner'
 import { toast } from './toast'
 

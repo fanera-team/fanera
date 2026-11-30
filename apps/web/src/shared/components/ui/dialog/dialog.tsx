@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { useTranslation } from 'react-i18next'
-import { cn } from '@/shared/lib'
+import { cn } from '@/shared/lib/utils'
 import { Button } from '../button/button'
 import { Icon } from '../icon/icon'
 

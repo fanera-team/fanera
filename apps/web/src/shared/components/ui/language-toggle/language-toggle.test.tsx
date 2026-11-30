@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { i18n } from '@/shared/lib'
+import { i18n } from '@/shared/lib/i18n'
 import { LanguageToggle } from './language-toggle'
 
 beforeEach(async () => {

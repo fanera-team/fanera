@@ -1,6 +1,6 @@
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { useThemeStore } from '@/shared/lib'
+import { useThemeStore } from '@/shared/lib/theme-store'
 import './sonner.css'
 
 export function Toaster(props: ToasterProps) {

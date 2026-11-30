@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import '@/shared/lib'
+import '@/shared/lib/i18n'
 import { Header } from './header'
 
 const user = { name: 'Анна', email: 'user@example.com' }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn, hasRenderableContent } from '@/shared/lib'
+import { cn, hasRenderableContent } from '@/shared/lib/utils'
 import { Icon } from '../icon/icon'
 
 export interface BoardRowProps {

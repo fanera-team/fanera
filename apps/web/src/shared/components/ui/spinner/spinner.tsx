@@ -1,4 +1,4 @@
-import { cn } from '@/shared/lib'
+import { cn } from '@/shared/lib/utils'
 
 const sizes = {
   16: { stroke: 2, radius: 6.5 },

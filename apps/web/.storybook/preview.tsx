@@ -1,8 +1,9 @@
 import type { Preview } from '@storybook/react-vite'
 import { useEffect, type ReactNode } from 'react'
 import { useGlobals } from 'storybook/preview-api'
-import { type Theme, useThemeStore } from '@/shared/lib'
-import '@/shared/lib'
+import type { Theme } from '@/shared/lib/theme'
+import { useThemeStore } from '@/shared/lib/theme-store'
+import '@/shared/lib/i18n'
 import '@/shared/styles/globals.css'
 
 function ThemePreview({

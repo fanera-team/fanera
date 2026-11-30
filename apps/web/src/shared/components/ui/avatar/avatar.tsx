@@ -1,5 +1,5 @@
 import { Avatar as AvatarPrimitive } from '@base-ui/react/avatar'
-import { cn, getInitial } from '@/shared/lib'
+import { cn, getInitial } from '@/shared/lib/utils'
 
 const sizes = {
   s: 'size-6 text-[10px]',

@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tool
 import { Button } from '../button/button'
 import { Icon } from '../icon/icon'
 import { useTranslation } from 'react-i18next'
-import { i18n } from '@/shared/lib'
+import { i18n } from '@/shared/lib/i18n'
 
 const meta = {
   title: 'Shared/UI/Tooltip',

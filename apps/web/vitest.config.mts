@@ -22,7 +22,7 @@ export default defineConfig({
           name: 'unit',
           environment: 'jsdom',
           include: ['src/**/*.test.{ts,tsx}'],
-          setupFiles: ['./src/shared/lib/testing/test-setup.ts'],
+          setupFiles: ['./src/shared/lib/test-setup.ts'],
           exclude: [...configDefaults.exclude, 'e2e/**'],
         },
       },

@@ -1,4 +1,4 @@
-import { cn } from '@/shared/lib'
+import { cn } from '@/shared/lib/utils'
 
 // The product name is a proper noun and does not change with the UI language.
 const BRAND_NAME = 'Fanera'

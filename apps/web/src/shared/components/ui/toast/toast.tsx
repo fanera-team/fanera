@@ -1,5 +1,5 @@
 import { toast as sonnerToast } from 'sonner'
-import { i18n } from '@/shared/lib'
+import { i18n } from '@/shared/lib/i18n'
 import { ToastCard, type ToastKind } from './toast-card'
 
 type ToastOptions = {
