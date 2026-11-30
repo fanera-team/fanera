@@ -238,6 +238,7 @@ paths:
             schema:
               type: object
               required: [name]
+              additionalProperties: false
               properties:
                 name:
                   type: string
@@ -252,6 +253,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -1152,6 +1154,11 @@ components:
       schema: { type: string, format: uuid }
 
   responses:
+    BadRequest:
+      description: Некорректный JSON в теле запроса
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Unauthorized:
       description: Нет или невалиден access-токен
       content:
