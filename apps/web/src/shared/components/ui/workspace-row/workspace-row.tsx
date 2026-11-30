@@ -1,7 +1,7 @@
 import type { Role } from '@fanera/contracts'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { cn, getInitial } from '@/shared/lib'
+import { cn, getInitial, hasRenderableContent } from '@/shared/lib'
 import { Icon } from '../icon/icon'
 
 export interface WorkspaceRowProps {
@@ -40,7 +40,7 @@ export function WorkspaceRow({ name, role, meta, initial, onOpen, className }: W
 
       <span className="ml-3.5 min-w-0 gap-1.5 flex flex-1 flex-col">
         <span className="text-foreground leading-5 font-semibold truncate text-[15px]">{name}</span>
-        {meta !== null && meta !== undefined && meta !== false && meta !== '' ? (
+        {hasRenderableContent(meta) ? (
           <span className="text-muted-foreground text-xs leading-4 truncate">{meta}</span>
         ) : null}
       </span>

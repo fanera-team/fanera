@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn } from '@/shared/lib'
+import { cn, hasRenderableContent } from '@/shared/lib'
 import { Icon } from '../icon/icon'
 
 export interface BoardRowProps {
@@ -39,12 +39,12 @@ export function BoardRow({ title, meta, people, preview, onOpen, className }: Bo
         <span className="text-foreground leading-5 font-semibold truncate text-[15px]">
           {title}
         </span>
-        {meta !== null && meta !== undefined && meta !== false && meta !== '' ? (
+        {hasRenderableContent(meta) ? (
           <span className="text-muted-foreground text-xs leading-4 truncate">{meta}</span>
         ) : null}
       </span>
 
-      {people !== null && people !== undefined && people !== false && people !== '' ? (
+      {hasRenderableContent(people) ? (
         <span className="text-muted-foreground ml-2.5 w-37.5 text-xs leading-4 shrink-0 truncate">
           {people}
         </span>

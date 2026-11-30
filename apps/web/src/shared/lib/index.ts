@@ -1,5 +1,4 @@
 export * from './i18n'
-export * from './initial'
 export * from './testing'
 export * from './theme'
 export * from './utils'
