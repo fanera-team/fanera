@@ -16,8 +16,6 @@ type WorkspaceRowStoryArgs = {
   initial: string
 }
 
-type Story = StoryObj<WorkspaceRowStoryArgs>
-
 function WorkspaceRowStory({ nameKey, metaKey, role, initial }: WorkspaceRowStoryArgs) {
   const { t } = useTranslation('ui')
 
@@ -35,9 +33,16 @@ function WorkspaceRowStory({ nameKey, metaKey, role, initial }: WorkspaceRowStor
 const meta = {
   title: 'Shared/UI/WorkspaceRow',
   component: WorkspaceRow,
+  args: {
+    name: 'Workspace',
+    role: 'owner',
+    onOpen: () => undefined,
+  },
 } satisfies Meta<typeof WorkspaceRow>
 
 export default meta
+
+type Story = StoryObj<typeof meta>
 
 export const Base: Story = {
   render: () => (
