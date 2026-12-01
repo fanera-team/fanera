@@ -62,7 +62,6 @@ export async function apiRequest(path: string, init: RequestInit = {}) {
     return retried
   } catch (error) {
     if (error instanceof ApiError) throw error
-    await notifyIfTokenIsStillExpired(sentToken)
     return throwApiError(response)
   }
 }

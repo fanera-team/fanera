@@ -147,7 +147,8 @@ describe('apiRequest', () => {
     await expect(first).rejects.toMatchObject({ status: 401 })
     await expect(second).rejects.toBeInstanceOf(ApiError)
     await expect(second).rejects.toMatchObject({ status: 401 })
-    expect(onExpired).toHaveBeenCalledTimes(1)
+    expect(onExpired).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('old')
 
     unsubscribe()
   })
