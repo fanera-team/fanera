@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from './client'
+import { apiRequest, ApiError } from './client'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
 import { subscribeToSessionExpiry } from './auth'
 import { mockAuthResponse } from './test-fixtures'
@@ -119,5 +119,36 @@ describe('apiRequest', () => {
 
     await expect(Promise.all([apiRequest('/boards'), apiRequest('/boards')])).rejects.toThrow()
     expect(refreshCalls).toBe(1)
+  })
+
+  it('rejects with ApiError when an in-flight refresh rejects', async () => {
+    setAccessToken('old')
+    let rejectRefresh!: (reason?: unknown) => void
+    const pendingRefresh = new Promise<Response>((_, reject) => {
+      rejectRefresh = reject
+    })
+
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === '/api/auth/refresh') return pendingRefresh
+      return new Response('', { status: 401 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const onExpired = vi.fn()
+    const unsubscribe = subscribeToSessionExpiry(onExpired)
+
+    const first = apiRequest('/boards')
+    const second = apiRequest('/boards')
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    rejectRefresh(new Error('Network error'))
+
+    await expect(first).rejects.toBeInstanceOf(ApiError)
+    await expect(first).rejects.toMatchObject({ status: 401 })
+    await expect(second).rejects.toBeInstanceOf(ApiError)
+    await expect(second).rejects.toMatchObject({ status: 401 })
+    expect(onExpired).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
   })
 })

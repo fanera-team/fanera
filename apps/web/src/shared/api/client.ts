@@ -43,20 +43,26 @@ export async function apiRequest(path: string, init: RequestInit = {}) {
   }
 
   const activeRefresh = getRefreshInFlight()
-  if (activeRefresh) await activeRefresh
+  try {
+    if (activeRefresh) await activeRefresh
 
-  let retryToken = getAccessToken()
-  if (!activeRefresh && retryToken === sentToken) {
-    const refreshed = await refreshSession()
-    retryToken = refreshed?.accessToken ?? getAccessToken()
-  }
-  if (!retryToken || retryToken === sentToken) {
+    let retryToken = getAccessToken()
+    if (!activeRefresh && retryToken === sentToken) {
+      const refreshed = await refreshSession()
+      retryToken = refreshed?.accessToken ?? getAccessToken()
+    }
+    if (!retryToken || retryToken === sentToken) {
+      await notifyIfTokenIsStillExpired(sentToken)
+      return throwApiError(response)
+    }
+
+    const retried = await requestOnce(path, init, retryToken)
+    if (retried.status === 401) await notifyIfTokenIsStillExpired(retryToken)
+    if (!retried.ok) return throwApiError(retried)
+    return retried
+  } catch (error) {
+    if (error instanceof ApiError) throw error
     await notifyIfTokenIsStillExpired(sentToken)
     return throwApiError(response)
   }
-
-  const retried = await requestOnce(path, init, retryToken)
-  if (retried.status === 401) await notifyIfTokenIsStillExpired(retryToken)
-  if (!retried.ok) return throwApiError(retried)
-  return retried
 }
