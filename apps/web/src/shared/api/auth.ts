@@ -16,6 +16,10 @@ export function getRefreshInFlight() {
   return refreshInFlight
 }
 
+export function getSessionRevision() {
+  return sessionRevision
+}
+
 export function subscribeToSessionExpiry(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -50,6 +54,7 @@ export function register(body: RegisterBody) {
 }
 
 export async function logout(options?: { all?: boolean }): Promise<void> {
+  sessionRevision += 1
   pendingLogouts += 1
   const token = getAccessToken()
   try {

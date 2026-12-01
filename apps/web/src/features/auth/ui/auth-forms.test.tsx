@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, getAccessToken } from '@/shared/api'
 import { mockAuthResponse } from '@/shared/api/test-fixtures'
@@ -14,7 +15,11 @@ const credentials = { email: 'anna@example.com', password: 'test-password' }
 
 function renderForm(form: ReactElement) {
   const queryClient = new QueryClient()
-  render(<QueryClientProvider client={queryClient}>{form}</QueryClientProvider>)
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/login']}>{form}</MemoryRouter>
+    </QueryClientProvider>,
+  )
   return queryClient
 }
 
@@ -28,11 +33,85 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   clearAccessToken()
   localStorage.clear()
   sessionStorage.clear()
 })
+
+it('блокирует регистрацию, пока отправляется вход, даже после перехода', async () => {
+  let finishLogin!: (response: Response) => void
+  const pendingLogin = new Promise<Response>((resolve) => {
+    finishLogin = resolve
+  })
+  const fetchMock = vi.fn((path: string) =>
+    path === '/api/auth/login' ? pendingLogin : Promise.resolve(Response.json(mockAuthResponse)),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  const user = userEvent.setup()
+  renderForm(
+    <Routes>
+      <Route path="/login" element={<LoginForm />} />
+      <Route path="/register" element={<RegisterForm />} />
+    </Routes>,
+  )
+  fillCredentials()
+  await user.click(screen.getByRole('button', { name: 'Войти' }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+  await user.click(screen.getByRole('link', { name: 'Зарегистрироваться' }))
+  expect(await screen.findByRole('heading', { name: 'Регистрация' })).toBeVisible()
+  fillCredentials()
+  fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Анна' } })
+
+  const submit = screen.getByRole('button', { name: 'Зарегистрироваться' })
+  expect(submit).toBeDisabled()
+  fireEvent.submit(submit.closest('form')!)
+  await user.click(submit)
+  expect(fetchMock).toHaveBeenCalledOnce()
+
+  finishLogin(new Response(null, { status: 401 }))
+  await waitFor(() => expect(submit).toBeEnabled())
+  await user.click(submit)
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+})
+
+it.each(['2', 'Thu, 01 Jan 2026 00:00:02 GMT'])(
+  'блокирует повторную отправку до срока Retry-After: %s',
+  async (header) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 429,
+          headers: { 'Retry-After': header },
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderForm(<LoginForm />)
+    fillCredentials()
+    const submit = screen.getByRole('button', { name: 'Войти' })
+    const form = submit.closest('form')!
+
+    await act(async () => {
+      fireEvent.submit(form)
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('Слишком много попыток')
+    expect(submit).toBeDisabled()
+
+    await act(async () => {
+      fireEvent.submit(form)
+      await vi.advanceTimersByTimeAsync(1998)
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(submit).toBeDisabled()
+
+    await act(async () => vi.advanceTimersByTimeAsync(2))
+    expect(submit).toBeEnabled()
+  },
+)
 
 describe('LoginForm', () => {
   it('показывает ошибки email и обязательного пароля без запроса', async () => {

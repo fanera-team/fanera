@@ -14,6 +14,7 @@ import {
 } from '@/shared/components/ui'
 import { authValidationMessages, getAuthErrorKey } from '../model/auth-messages'
 import { useRegisterMutation } from '../model/auth-mutations'
+import { AuthFormLayout } from './AuthFormLayout'
 
 export function RegisterForm() {
   const { t } = useTranslation(['ui', 'errors'])
@@ -25,60 +26,67 @@ export function RegisterForm() {
   })
 
   return (
-    <Form {...form}>
-      <form
-        noValidate
-        className="gap-4 grid"
-        onSubmit={form.handleSubmit((body) => register.mutate(body))}
-      >
-        <FormField
-          control={form.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('auth.name')}</FormLabel>
-              <FormControl>
-                <Input autoComplete="name" required {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
+    <AuthFormLayout
+      title={t('auth.registerTitle')}
+      alternatePath="/login"
+      alternateLabel={t('auth.signIn')}
+    >
+      <Form {...form}>
+        <form noValidate className="gap-4 grid" onSubmit={form.handleSubmit(register.submit)}>
+          <FormField
+            control={form.control}
+            name="name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('auth.name')}</FormLabel>
+                <FormControl>
+                  <Input autoComplete="name" required {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('auth.email')}</FormLabel>
+                <FormControl>
+                  <Input type="email" autoComplete="email" required {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('auth.password')}</FormLabel>
+                <FormControl>
+                  <Input type="password" autoComplete="new-password" required {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          {(register.error || register.isRateLimited) && (
+            <p role="alert" className="text-destructive text-sm">
+              {t(
+                register.error ? getAuthErrorKey('register', register.error) : 'AUTH_RATE_LIMITED',
+                {
+                  ns: 'errors',
+                },
+              )}
+            </p>
           )}
-        />
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('auth.email')}</FormLabel>
-              <FormControl>
-                <Input type="email" autoComplete="email" required {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="password"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('auth.password')}</FormLabel>
-              <FormControl>
-                <Input type="password" autoComplete="new-password" required {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        {register.error && (
-          <p role="alert" className="text-destructive text-sm">
-            {t(getAuthErrorKey('register', register.error), { ns: 'errors' })}
-          </p>
-        )}
-        <Button type="submit" disabled={register.isPending}>
-          {t('auth.signUp')}
-        </Button>
-      </form>
-    </Form>
+          <Button type="submit" disabled={register.isSubmitDisabled}>
+            {t('auth.signUp')}
+          </Button>
+        </form>
+      </Form>
+    </AuthFormLayout>
   )
 }

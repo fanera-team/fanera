@@ -14,6 +14,7 @@ import {
 } from '@/shared/components/ui'
 import { authValidationMessages, getAuthErrorKey } from '../model/auth-messages'
 import { useLoginMutation } from '../model/auth-mutations'
+import { AuthFormLayout } from './AuthFormLayout'
 
 export function LoginForm() {
   const { t } = useTranslation(['ui', 'errors'])
@@ -25,47 +26,51 @@ export function LoginForm() {
   })
 
   return (
-    <Form {...form}>
-      <form
-        noValidate
-        className="gap-4 grid"
-        onSubmit={form.handleSubmit((body) => login.mutate(body))}
-      >
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('auth.email')}</FormLabel>
-              <FormControl>
-                <Input type="email" autoComplete="email" required {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
+    <AuthFormLayout
+      title={t('auth.loginTitle')}
+      alternatePath="/register"
+      alternateLabel={t('auth.signUp')}
+    >
+      <Form {...form}>
+        <form noValidate className="gap-4 grid" onSubmit={form.handleSubmit(login.submit)}>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('auth.email')}</FormLabel>
+                <FormControl>
+                  <Input type="email" autoComplete="email" required {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="password"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('auth.password')}</FormLabel>
+                <FormControl>
+                  <Input type="password" autoComplete="current-password" required {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          {(login.error || login.isRateLimited) && (
+            <p role="alert" className="text-destructive text-sm">
+              {t(login.error ? getAuthErrorKey('login', login.error) : 'AUTH_RATE_LIMITED', {
+                ns: 'errors',
+              })}
+            </p>
           )}
-        />
-        <FormField
-          control={form.control}
-          name="password"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('auth.password')}</FormLabel>
-              <FormControl>
-                <Input type="password" autoComplete="current-password" required {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        {login.error && (
-          <p role="alert" className="text-destructive text-sm">
-            {t(getAuthErrorKey('login', login.error), { ns: 'errors' })}
-          </p>
-        )}
-        <Button type="submit" disabled={login.isPending}>
-          {t('auth.signIn')}
-        </Button>
-      </form>
-    </Form>
+          <Button type="submit" disabled={login.isSubmitDisabled}>
+            {t('auth.signIn')}
+          </Button>
+        </form>
+      </Form>
+    </AuthFormLayout>
   )
 }
