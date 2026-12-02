@@ -17,7 +17,7 @@ System_Boundary(sys, "Один VPS, docker compose") {
 
   ContainerDb(pg, "PostgreSQL", "схемы core и collab", "core: пользователи, доски, права, комментарии. collab: документы досок и лог правок")
   ContainerDb(redis, "Redis", "Redis 7", "pub/sub между процессами collab, кэш прав, очередь задач")
-  ContainerDb(s3, "MinIO", "S3-совместимое", "картинки и снимки версий")
+  ContainerDb(s3, "SeaweedFS", "S3-совместимое", "картинки и снимки версий")
 
   Container(obs, "Мониторинг", "Prometheus, Loki, Grafana", "метрики и логи всех сервисов")
 }

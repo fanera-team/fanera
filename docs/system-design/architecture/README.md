@@ -32,13 +32,13 @@
 
 | Сервис | Сколько | Как к нему попадает трафик | Что делает |
 |---|---|---|---|
-| `nginx` | 1 | снаружи, порт 443 | TLS; `/` — статика фронтенда (сборка Vite, для путей SPA — `index.html`), `/api` → `api`, `/collab/` → `collab` с привязкой доски к процессу (hash по `boardId` из query handshake; клиент подключается с `path: '/collab/socket.io'`, [websocket.md §1](../api/websocket.md#1-подключение-handshake)); `files.<домен>` → `minio:9000` без проверки доступа в nginx: её делает подпись presigned URL |
+| `nginx` | 1 | снаружи, порт 443 | TLS; `/` — статика фронтенда (сборка Vite, для путей SPA — `index.html`), `/api` → `api`, `/collab/` → `collab` с привязкой доски к процессу (hash по `boardId` из query handshake; клиент подключается с `path: '/collab/socket.io'`, [websocket.md §1](../api/websocket.md#1-подключение-handshake)); `files.<домен>` → S3 API SeaweedFS без проверки доступа в nginx: её делает подпись presigned URL |
 | `api` | 2 | через nginx, `/api` | REST: вход, доски, права, комментарии, версии, файлы, ИИ-запросы; пишет outbox |
 | `collab` | 2 | через nginx, `/collab` (WebSocket) | доска в реальном времени: держит `Y.Doc` в памяти, проверяет права на каждое событие, пишет лог правок |
 | `worker` | 1 | только из очереди | фоновые задачи: ИИ, картинки, компакция, версии, уведомления |
 | `postgres` | 1 | внутренняя сеть | схемы `core` и `collab` |
 | `redis` | 1 | внутренняя сеть | pub/sub между процессами `collab`, кэш прав, rate limit, очередь BullMQ |
-| `minio` | 1 | внутренняя сеть; браузер — только через nginx по `https://files.<домен>` и только по presigned URL (бакет приватный) | картинки и снимки версий |
+| `seaweedfs` | 1 | внутренняя сеть; браузер — только через nginx по `https://files.<домен>` и только по presigned URL (бакет приватный) | картинки и снимки версий; S3 API |
 | `prometheus`, `loki`, `promtail`, `grafana`, `node_exporter`, `cadvisor` | по 1 | Grafana — через nginx, остальное внутри | метрики, логи, дашборды, алерты |
 
 Наружу смотрит только nginx. Внешние сервисы (LLM, Telegram, GitHub OAuth, Sentry) — в [таблице выше](#внешние-сервисы).
@@ -113,7 +113,7 @@ src/boards/
 - проверка прав — только через `access.PermissionService`, не в контроллере;
 - тип, который нужен и фронту, и бэку (тело запроса, событие сокета, элемент доски), — в `packages/contracts`, а не копией в двух местах (Р-47: сначала контракт, потом код).
 
-**Запуск локально:** `pnpm install` → `pnpm dev` (фронт — dev-сервер Vite, по умолчанию `:5173`; API на `:3001/api`) — подробно в [README репозитория](../../../README.md). Postgres, Redis и MinIO появятся в docker compose для разработки (T1-02).
+**Запуск локально:** `pnpm install` → `pnpm dev` (фронт — dev-сервер Vite, по умолчанию `:5173`; API на `:3001/api`) — подробно в [README репозитория](../../../README.md). Postgres, Redis и SeaweedFS (`weed mini`) запускаются через docker compose.
 
 ## 3. Потоки данных по сценариям
 
@@ -193,7 +193,7 @@ src/boards/
 
 ### 3.5. Загрузка картинки
 
-1. `POST /boards/{id}/files` → `files(pending)` + presigned POST (≤ 10 МБ) на `https://files.<домен>`. `api` подписывает URL с этим публичным адресом: подпись S3 включает хост, поэтому nginx проксирует `files.<домен>` в MinIO без изменения пути и с исходным `Host`.
+1. `POST /boards/{id}/files` → `files(pending)` + presigned POST (≤ 10 МБ) на `https://files.<домен>`. `api` подписывает URL с этим публичным адресом: подпись S3 включает хост, поэтому nginx проксирует `files.<домен>` в S3 API SeaweedFS без изменения пути и с исходным `Host`.
 2. Клиент загружает файл **прямо в S3** через nginx (не через `api`) и сразу ставит на холст элемент-заглушку с `fileId`.
 3. `POST /files/{id}/complete` → джоба `images`: проверка magic bytes → sharp (снять EXIF, пережать до 4096 px, превью 1600 px webp, миниатюра) → `ready` → `file:ready` по WS.
 4. Клиенты показывают превью по presigned GET из `GET /files/{id}` (срок 1 ч, кэш браузера не дольше срока ссылки). Постоянного публичного пути к превью нет: доступ проверяет `api` при выдаче ссылки (CDN — только при росте).
@@ -214,8 +214,8 @@ src/boards/
 | Релиз | GitHub Actions: release-ветка → кнопка Release → образы в GHCR (сервер; nginx со сборкой фронтенда) → по SSH `docker compose pull && docker compose up -d`. Процессы обновляются по одному: сначала `worker`, потом `api`, потом `collab` с drain соединений |
 | Миграции | `prisma migrate deploy` отдельным шагом **до** выкатки кода; только обратно совместимые (expand → migrate → contract) |
 | Секреты | GitHub Secrets → env контейнеров, `.env` только локально |
-| Бэкапы | WAL-архив, дампы и `mc mirror --watch` бакетов MinIO во внешнее хранилище у другого провайдера ([database §6](../database/README.md#6-бэкапы)) |
-| Публичные адреса | `<домен>` — статика фронтенда, `/api`, `/collab/`; `files.<домен>` — MinIO (presigned POST и GET). Оба под одним TLS-сертификатом |
+| Бэкапы | WAL-архив, дампы и зеркалирование бакетов SeaweedFS во внешнее хранилище у другого провайдера; versioning и удаление проверяются отдельно ([database §6](../database/README.md#6-бэкапы)) |
+| Публичные адреса | `<домен>` — статика фронтенда, `/api`, `/collab/`; `files.<домен>` — S3 API SeaweedFS (presigned POST и GET). Оба под одним TLS-сертификатом |
 
 > **Drain для collab:** перед остановкой процесс перестаёт принимать новые соединения, сбрасывает буферы правок в БД и закрывает сокеты с кодом «переподключись». Клиенты уходят на второй процесс с jitter, без лавины.
 

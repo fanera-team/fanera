@@ -40,7 +40,7 @@
 | ID | Задача | Кто | Размер | Зависит от | Готово, когда |
 |---|---|---|---|---|---|
 | T1-01 | Монорепо: pnpm workspaces + turborepo; `apps/web`, `apps/server`, `packages/contracts`; ESLint, Prettier, husky (Р-24) | devops | M | — | `pnpm lint`, `pnpm build` работают из корня |
-| T1-02 | docker compose для разработки: Postgres, Redis, MinIO; `.env.example`; README «как запустить» | devops | S | T1-01 | новый человек поднимает проект по README за 15 мин |
+| T1-02 | docker compose для разработки: Postgres, Redis, SeaweedFS (`weed mini`); `.env.example`; README «как запустить» | devops | S | T1-01 | новый человек поднимает проект по README за 15 мин |
 | T1-03 | CI в GitHub Actions на каждый PR: lint, typecheck, тесты, сборка. Защита `main`: только PR с ревью | devops | S | T1-01 | красный CI не даёт смёрджить PR |
 | T1-04 🔥 | Скелет NestJS: три точки входа (`main.api.ts`, `main.collab.ts`, `main.worker.ts`), конфиг через zod, логгер pino с `requestId`, `/health`, Swagger | бэк | M | T1-01 | три процесса стартуют из одного кода ([architecture §2](architecture/README.md#2-один-код--три-роли-запуска-модульный-монолит)) |
 | T1-05 | Prisma (Р-15): схемы `core` и `collab`, первые миграции (`users`, `refresh_sessions`); testcontainers для тестов с настоящим Postgres | бэк | M | T1-04 | `pnpm test` поднимает БД в контейнере |
@@ -84,14 +84,14 @@
 | ID | Задача | Кто | Размер | Зависит от | Готово, когда |
 |---|---|---|---|---|---|
 | T3-01 | Dockerfile (multi-stage): один образ на три роли, роль выбирается командой запуска | devops | S | T1-04 | |
-| T3-02 🔥 | Прод-compose: nginx (статика фронтенда, `/collab/socket.io` только websocket-транспорт, board affinity по `boardId` — Р-25), 2× `api`, 2× `collab`, 1× `worker`, Postgres, Redis, MinIO (Р-44) | devops | M | T3-01 | MVP открывается по домену |
+| T3-02 🔥 | Прод-compose: nginx (статика фронтенда, `/collab/socket.io` только websocket-транспорт, board affinity по `boardId` — Р-25), 2× `api`, 2× `collab`, 1× `worker`, Postgres, Redis, SeaweedFS (Р-44) | devops | M | T3-01 | MVP открывается по домену |
 | T3-03 | Релиз: release-ветка + кнопка в GitHub → сборка → образ в GHCR → деплой по SSH → `prisma migrate deploy` до запуска нового кода | devops | M | T3-02 | релиз одной кнопкой (требование ТЗ) |
 | T3-04 | Секреты в GitHub Secrets, `.env` только на сервере | devops | S | T3-03 | в репозитории нет ни одного секрета |
 | T3-05 | Метрики `prom-client` на `/metrics`: REST, WebSocket, collab (в том числе `collab_compaction_mismatch_total`, `collab_invalid_updates_total`), очереди ([deep-dive §12](deep-dive.md#12-observability)) | бэк | M | T2-11 | |
 | T3-06 | Prometheus, node_exporter, cAdvisor, Loki, promtail, Grafana в прод-compose; первый дашборд | devops | M | T3-02, T3-05 | логи и метрики видны в Grafana (требование ТЗ) |
 | T3-07 | Алерты: доля 5xx, задержка рассылки правок, невыписанные правки растут, диск | devops | S | T3-06 | тестовый алерт доходит до чата команды |
 | T3-08 | Проверка на проде: клиенты на разных инстансах, убить один инстанс | вместе | S | T3-02 | AC-4.2, AC-7.2 на проде |
-| T3-09 | Бэкапы во внешнее хранилище: Postgres (WAL-G, полный раз в сутки + архив WAL, `archive_timeout = 60s`, хранение 30 дней) и MinIO (`mc mirror --watch` + ежесуточная сверка), [database §6](database/README.md#6-бэкапы) | devops | M | T3-02 | хотя бы раз восстановили БД и MinIO на чистой машине: доска с картинками и историей версий открывается |
+| T3-09 | Бэкапы во внешнее хранилище: Postgres (WAL-G, полный раз в сутки + архив WAL, `archive_timeout = 60s`, хранение 30 дней) и SeaweedFS (S3-совместимое зеркалирование и ежесуточная сверка; стратегию versioning проверить отдельно), [database §6](database/README.md#6-бэкапы) | devops | M | T3-02 | хотя бы раз восстановили БД и SeaweedFS на чистой машине: доска с картинками и историей версий открывается |
 | T3-10 | Документация: запуск, переменные окружения, деплой, особенности (требование ТЗ) | вместе | S | T3-03 | |
 | T3-11 | Защита сессий (Р-60, бывшая T1-07): ротация refresh при каждом обновлении, обнаружение повторного использования (отзыв всей «семьи»), окно 10 с для повтора предыдущего refresh (Р-59), `logout?all=true` с отключением сокетов (`board:kicked {session_revoked}`) | бэк | M | T1-06 | тест: повтор старого refresh через 10 с отзывает все сессии, в течение 10 с — возвращает ту же пару токенов |
 | T3-13 | Сбор ошибок фронта и бэка в Sentry (бесплатный тариф): `@sentry/react`, `@sentry/nestjs`, release-тег из CI, без персональных данных в событиях | вместе | S | T3-03 | ошибка на фронте и на бэке видна в Sentry с версией релиза |
@@ -136,7 +136,7 @@
 |---|---|---|---|---|---|
 | T7-01 | Presigned POST с лимитом размера, `complete`, воркер `images`: проверка magic bytes, sharp, превью (Р-56) | бэк | M | T1-04 | [жизненный цикл файла](deep-dive.md#файл-filesstatus) |
 | T7-02 | Чистка незавершённых загрузок, события `file:ready` и `file:failed` | бэк | S | T7-01 | |
-| T7-03 | Загрузка на холст, заглушка до готовности, превью из MinIO через nginx | фронт | M | T7-01 | |
+| T7-03 | Загрузка на холст, заглушка до готовности, превью из SeaweedFS через nginx | фронт | M | T7-01 | |
 
 ## Веха 8. ИИ
 
