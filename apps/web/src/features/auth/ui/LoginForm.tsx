@@ -66,7 +66,7 @@ export function LoginForm() {
               })}
             </p>
           )}
-          <Button type="submit" disabled={login.isSubmitDisabled}>
+          <Button type="submit" disabled={login.isSubmitDisabled} loading={login.isSubmitting}>
             {t('auth.signIn')}
           </Button>
         </form>

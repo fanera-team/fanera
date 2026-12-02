@@ -120,4 +120,29 @@ describe('App layout', () => {
     await user.click(screen.getByRole('link', { name: 'Sign in' }))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
+
+  it('показывает ошибку выхода и оставляет пользователя на досках', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+        if (path === '/api/auth/logout') return new Response(null, { status: 503 })
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
+    const user = userEvent.setup()
+    const queryClient = renderApp()
+
+    const menuTrigger = await screen.findByRole('button', { name: 'User menu' })
+    menuTrigger.focus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+
+    expect(
+      await screen.findByText('Could not end the session on the server. Check your connection.'),
+    ).toBeVisible()
+    expect(router.state.location.pathname).toBe('/boards')
+    expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
+    expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
+  })
 })

@@ -66,8 +66,8 @@ export async function logout(options?: { all?: boolean }): Promise<void> {
     if (!response.ok) await throwApiError(response)
   } finally {
     pendingLogouts -= 1
-    notifySessionExpired()
   }
+  notifySessionExpired()
 }
 
 export function refreshSession(): Promise<AuthResponse | null> {

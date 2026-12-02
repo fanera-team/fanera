@@ -10,7 +10,7 @@ afterEach(() => {
 })
 
 describe('logout', () => {
-  it('очищает токен и уведомляет подписчиков даже при ошибке сервера', async () => {
+  it('сохраняет токен и не уведомляет подписчиков при ошибке выхода', async () => {
     setAccessToken(mockAuthResponse.accessToken)
     const fetchMock = vi.fn(async () => new Response(null, { status: 503 }))
     vi.stubGlobal('fetch', fetchMock)
@@ -24,8 +24,8 @@ describe('logout', () => {
         credentials: 'include',
         headers: { Authorization: `Bearer ${mockAuthResponse.accessToken}` },
       })
-      expect(getAccessToken()).toBeNull()
-      expect(listener).toHaveBeenCalledOnce()
+      expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
+      expect(listener).not.toHaveBeenCalled()
     } finally {
       unsubscribe()
     }

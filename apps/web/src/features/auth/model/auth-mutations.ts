@@ -1,24 +1,18 @@
 import type { LoginBody, RegisterBody, UserPublic } from '@fanera/contracts'
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError, login, logout, register } from '@/shared/api'
 import { toast } from '@/shared/components/ui'
+import { useAuthCooldownStore } from './auth-cooldown-store'
 import { authQueryKey } from './auth-query'
 
 const credentialsMutationKey = ['auth', 'credentials'] as const
-const retryAtQueryKey = ['auth', 'retryAt'] as const
 
 function useCredentialsMutation<Body>(mutationFn: (body: Body) => Promise<UserPublic>) {
   const queryClient = useQueryClient()
   const pending = useIsMutating({ mutationKey: credentialsMutationKey }) > 0
-  const { data: retryAt } = useQuery({
-    queryKey: retryAtQueryKey,
-    queryFn: () => 0,
-    initialData: 0,
-    enabled: false,
-    gcTime: Infinity,
-  })
+  const retryAt = useAuthCooldownStore((state) => state.retryAt)
 
   useEffect(() => {
     if (!retryAt) return
@@ -29,15 +23,15 @@ function useCredentialsMutation<Body>(mutationFn: (body: Body) => Promise<UserPu
       timer = setTimeout(() => {
         if (Date.now() < retryAt) scheduleExpiry()
         else
-          queryClient.setQueryData<number>(retryAtQueryKey, (current) =>
-            current === retryAt ? 0 : current,
+          useAuthCooldownStore.setState((state) =>
+            state.retryAt === retryAt ? { retryAt: 0 } : state,
           )
       }, delay)
     }
 
     scheduleExpiry()
     return () => clearTimeout(timer)
-  }, [queryClient, retryAt])
+  }, [retryAt])
 
   const mutation = useMutation({
     mutationKey: credentialsMutationKey,
@@ -45,7 +39,7 @@ function useCredentialsMutation<Body>(mutationFn: (body: Body) => Promise<UserPu
     onSuccess: (user) => queryClient.setQueryData(authQueryKey, user),
     onError: (error) => {
       if (error instanceof ApiError && error.retryAt !== null && error.retryAt > Date.now()) {
-        queryClient.setQueryData(retryAtQueryKey, error.retryAt)
+        useAuthCooldownStore.setState({ retryAt: error.retryAt })
       }
     },
     gcTime: 0,
@@ -55,9 +49,10 @@ function useCredentialsMutation<Body>(mutationFn: (body: Body) => Promise<UserPu
   return {
     error: mutation.error,
     isRateLimited: retryAt > 0,
+    isSubmitting: mutation.isPending,
     isSubmitDisabled: pending || retryAt > 0,
     submit(body: Body) {
-      const deadline = queryClient.getQueryData<number>(retryAtQueryKey) ?? 0
+      const { retryAt: deadline } = useAuthCooldownStore.getState()
       if (
         queryClient.isMutating({ mutationKey: credentialsMutationKey }) ||
         deadline > Date.now()
@@ -85,7 +80,7 @@ export function useLogoutMutation() {
     onError: () => {
       toast.error(t('SIGN_OUT_FAILED'))
     },
-    onSettled: () => queryClient.setQueryData(authQueryKey, null),
+    onSuccess: () => queryClient.setQueryData(authQueryKey, null),
     networkMode: 'always',
   })
 }

@@ -89,7 +89,12 @@ it.each(['2', 'Thu, 01 Jan 2026 00:00:02 GMT'])(
         }),
     )
     vi.stubGlobal('fetch', fetchMock)
-    renderForm(<LoginForm />)
+    renderForm(
+      <Routes>
+        <Route path="/login" element={<LoginForm />} />
+        <Route path="/register" element={<RegisterForm />} />
+      </Routes>,
+    )
     fillCredentials()
     const submit = screen.getByRole('button', { name: 'Войти' })
     const form = submit.closest('form')!
@@ -100,16 +105,26 @@ it.each(['2', 'Thu, 01 Jan 2026 00:00:02 GMT'])(
     })
     expect(screen.getByRole('alert')).toHaveTextContent('Слишком много попыток')
     expect(submit).toBeDisabled()
+    expect(submit).not.toHaveAttribute('aria-busy')
 
     await act(async () => {
-      fireEvent.submit(form)
+      fireEvent.click(screen.getByRole('link', { name: 'Зарегистрироваться' }))
+    })
+    const registerSubmit = screen.getByRole('button', { name: 'Зарегистрироваться' })
+    expect(registerSubmit).toBeDisabled()
+    expect(registerSubmit).not.toHaveAttribute('aria-busy')
+    fillCredentials()
+    fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Анна' } })
+
+    await act(async () => {
+      fireEvent.submit(registerSubmit.closest('form')!)
       await vi.advanceTimersByTimeAsync(1998)
     })
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(submit).toBeDisabled()
+    expect(registerSubmit).toBeDisabled()
 
     await act(async () => vi.advanceTimersByTimeAsync(2))
-    expect(submit).toBeEnabled()
+    expect(registerSubmit).toBeEnabled()
   },
 )
 
@@ -220,7 +235,8 @@ it.each([
 
     const submit = screen.getByRole('button', { name: submitLabel })
     await user.click(submit)
-    await waitFor(() => expect(submit).toBeDisabled())
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
+    expect(submit).toBeDisabled()
     await user.click(submit)
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       `/api/auth/${action}`,
@@ -234,6 +250,7 @@ it.each([
 
     finishRequest(Response.json(mockAuthResponse))
     await waitFor(() => expect(submit).toBeEnabled())
+    expect(submit).not.toHaveAttribute('aria-busy')
     expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
     expect(queryClient.getMutationCache().getAll()[0]?.state.data).toEqual(mockAuthResponse.user)
     expect(getAccessToken()).toBe(mockAuthResponse.accessToken)

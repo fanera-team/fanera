@@ -82,7 +82,11 @@ export function RegisterForm() {
               )}
             </p>
           )}
-          <Button type="submit" disabled={register.isSubmitDisabled}>
+          <Button
+            type="submit"
+            disabled={register.isSubmitDisabled}
+            loading={register.isSubmitting}
+          >
             {t('auth.signUp')}
           </Button>
         </form>
