@@ -192,7 +192,7 @@
 
 - PostgreSQL с двумя схемами: **core** (пользователи, доступы, комментарии) и **collab** (документы досок, лог правок, метаданные версий);
 - Redis для двух задач: **realtime** (pub/sub между процессами, presence, rate limit, кэш прав) и **queue** (BullMQ). На одном VPS это один процесс Redis с `noeviction`;
-- S3-совместимое хранилище MinIO (картинки, снапшоты версий);
+- S3-совместимое хранилище SeaweedFS (картинки, снапшоты версий; локальная разработка использует `weed mini`);
 - ресурсы сервера, надёжность, бэкапы.
 
 ## 6. Архитектура
@@ -234,7 +234,7 @@
 | `api` / `collab` / `worker` | 2 / 2 / 1 процесса | 2 / 2–4 / 2 | 2 / ~8 / 2 |
 | PostgreSQL | один, две схемы `core` и `collab` | отдельный сервер, реплика для failover | два кластера (`core`, `collab`) по 3 узла (Patroni), NVMe |
 | Redis | один, `noeviction` | два: realtime и queue | пары с Sentinel, шардированный socket.io adapter |
-| S3 | MinIO в compose | managed S3 + CDN | managed S3 + CDN |
+| S3 | SeaweedFS (`weed mini`) в compose | managed S3 + CDN | managed S3 + CDN |
 | Бэкапы | WAL-архив и дампы вне VPS | то же + реплика | PITR, реплики в разных зонах |
 | Шардирование | не нужно | не нужно | не нужно до ~1 млн DAU; ключ готов: `board_id` |
 
