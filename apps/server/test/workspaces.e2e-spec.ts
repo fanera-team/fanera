@@ -5,7 +5,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { AppModule } from '../src/app.module.js';
+import { ApiModule } from '../src/app/api.module.js';
 import { IdempotencyRepository } from '../src/common/idempotency/idempotency.repository.js';
 import { IdempotencyService } from '../src/common/idempotency/idempotency.service.js';
 import { configureApp } from '../src/configure-app.js';
@@ -41,7 +41,7 @@ describe('Workspaces (e2e)', () => {
     redis.ping.mockResolvedValue(undefined);
 
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
+      imports: [ApiModule],
     })
       .overrideProvider(RedisService)
       .useValue(redis)
