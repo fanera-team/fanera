@@ -4,6 +4,14 @@
     "increment": "Увеличить",
     "decrement": "Уменьшить"
   },
+  "auth": {
+    "loading": "Загрузка…",
+    "sessionCheckFailed": "Не удалось проверить сессию.",
+    "retry": "Повторить",
+    "loginPlaceholder": "Вход – форма появится в следующем PR",
+    "registerPlaceholder": "Регистрация – форма появится в следующем PR",
+    "boardsPlaceholder": "Доски"
+  },
   "language": {
     "label": "Язык",
     "ru": "Русский",
@@ -60,6 +68,12 @@
       "out": "Уменьшить масштаб",
       "in": "Увеличить масштаб",
       "fitAll": "Показать всё"
+    },
+    "saveStatus": {
+      "saved": "Сохранено",
+      "saving": "Сохраняется",
+      "offline": "Нет связи",
+      "error": "Ошибка сохранения"
     }
   },
   "stories": {
@@ -104,7 +118,9 @@
     "deleteBoardDescription": "Доска и все её элементы будут удалены безвозвратно.",
     "deleteBoardSuccess": "Доска удалена"
   },
-  "dialog": { "close": "Закрыть" },
+  "dialog": {
+    "close": "Закрыть"
+  },
   "toast": {
     "containerAriaLabel": "Уведомления",
     "close": "Закрыть уведомление",

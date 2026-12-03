@@ -11,7 +11,7 @@ export default defineConfig({
     // Переменные процесса важнее .env — тесты не зависят от локальных настроек.
     // DATABASE_URL — тестовая база (нужен docker compose), Redis в e2e подменяется
     env: {
-      WEB_ORIGIN: 'http://localhost:3000',
+      WEB_ORIGIN: 'http://localhost:5173',
       DATABASE_URL: testDatabaseUrl(),
       REDIS_URL: 'redis://localhost:6379',
     },
