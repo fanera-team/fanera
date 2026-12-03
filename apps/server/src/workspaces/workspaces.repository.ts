@@ -13,7 +13,7 @@ export class WorkspacesRepository {
         role: true,
         workspace: { select: { id: true, name: true, createdAt: true } },
       },
-      orderBy: { workspace: { createdAt: 'desc' } },
+      orderBy: [{ workspace: { createdAt: 'desc' } }, { workspaceId: 'desc' }],
     });
   }
 

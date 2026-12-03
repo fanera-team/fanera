@@ -166,6 +166,22 @@ describe('Workspaces (e2e)', () => {
     expect(list.items.map((item) => item.id)).toEqual([newer.id, older.id]);
   });
 
+  it('при равном createdAt сортирует по id по убыванию', async () => {
+    const user = await createUser();
+    const first = await service.create(user.id, { name: 'Первый' });
+    const second = await service.create(user.id, { name: 'Второй' });
+
+    await prisma.workspace.updateMany({
+      where: { id: { in: [first.id, second.id] } },
+      data: { createdAt: new Date('2021-01-01T00:00:00.000Z') },
+    });
+
+    const list = await service.list(user.id);
+    const expected = [first.id, second.id].sort().reverse();
+
+    expect(list.items.map((item) => item.id)).toEqual(expected);
+  });
+
   it('не показывает soft-deleted воркспейс', async () => {
     const user = await createUser();
     const workspace = await service.create(user.id, { name: 'Удалённый' });
