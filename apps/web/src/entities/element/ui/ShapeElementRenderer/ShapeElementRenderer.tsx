@@ -1,5 +1,5 @@
 import { Circle, Rect } from 'react-konva'
-import type { ShapeElement } from '../model/elementTypes'
+import { SHAPE_TYPE, type ShapeElement } from '../../model/elementTypes'
 import { memo } from 'react'
 
 interface ShapeElementRendererProps {
@@ -8,7 +8,7 @@ interface ShapeElementRendererProps {
 
 export const ShapeElementRenderer = memo(({ shapeElement }: ShapeElementRendererProps) => {
   switch (shapeElement.shapeType) {
-    case 'rectangle':
+    case SHAPE_TYPE.RECTANGLE:
       return (
         <Rect
           x={shapeElement.x}
@@ -21,7 +21,7 @@ export const ShapeElementRenderer = memo(({ shapeElement }: ShapeElementRenderer
           listening={false}
         />
       )
-    case 'circle':
+    case SHAPE_TYPE.CIRCLE:
       return (
         <Circle
           x={shapeElement.x}

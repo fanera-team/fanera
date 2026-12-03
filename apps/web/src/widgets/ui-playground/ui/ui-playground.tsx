@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBoardToolShortcuts } from '@/features/board-controls'
 import {
@@ -13,17 +13,80 @@ import {
   type BoardTool,
   type StickyColor,
 } from '@/shared/components/ui'
+import {
+  CAMERA_BUTTON_ZOOM_STEP,
+  CAMERA_DEFAULT_ZOOM,
+  CAMERA_ZOOM_CONFIG,
+  getClampedScale,
+  useCanvasStore,
+  zoomCameraToMiddle,
+} from '@/entities/canvas'
+import { BoardCanvas } from '@/features/board-canvas'
+import { useResizeObserver } from '@/shared/lib/hooks'
+import { useCreateShape } from '@/features/create-shape'
+import { createRectangleElement, useElementsStore } from '@/entities/element'
 
 type PreviewTab = 'board' | 'components'
 
 export function UiPlayground() {
   const { t } = useTranslation('ui')
   const [tab, setTab] = useState<PreviewTab>('board')
-  const [activeTool, setActiveTool] = useState<BoardTool>('select')
+  const [activeTool, setActiveTool] = useState<BoardTool>('shape')
   const [color, setColor] = useState<StickyColor>('yellow')
-  const [zoomPercent, setZoomPercent] = useState(100)
   const [checked, setChecked] = useState(false)
   const [switched, setSwitched] = useState(false)
+
+  const canvasContainer = useRef<HTMLDivElement>(null)
+  const containerSize = useResizeObserver(canvasContainer)
+  const { camera, setCamera } = useCanvasStore()
+  const addElement = useElementsStore((state) => state.addElement)
+
+  const { handleCanvasClick } = useCreateShape({ activeTool, color })
+
+  function zoomInHandle() {
+    if (containerSize.height && containerSize.width) {
+      setCamera(
+        zoomCameraToMiddle(
+          camera,
+          { width: containerSize.width, height: containerSize.height },
+          getClampedScale(camera.scale + CAMERA_BUTTON_ZOOM_STEP),
+        ),
+      )
+    }
+  }
+  function zoomOutHandle() {
+    if (containerSize.height && containerSize.width) {
+      setCamera(
+        zoomCameraToMiddle(
+          camera,
+          { width: containerSize.width, height: containerSize.height },
+          getClampedScale(camera.scale - CAMERA_BUTTON_ZOOM_STEP),
+        ),
+      )
+    }
+  }
+  function fitAllHandle() {
+    if (containerSize.height && containerSize.width) {
+      setCamera(
+        zoomCameraToMiddle(
+          camera,
+          { width: containerSize.width, height: containerSize.height },
+          getClampedScale(CAMERA_DEFAULT_ZOOM),
+        ),
+      )
+    }
+  }
+  function create5000Elements() {
+    Array.from({ length: 5000 }, (_, i) =>
+      addElement(
+        createRectangleElement({
+          x: (i % 100) * 30,
+          y: Math.floor(i / 100) * 30,
+          fill: `hsl(${Math.random() * 360}, 70%, 60%)`,
+        }),
+      ),
+    )
+  }
 
   useBoardToolShortcuts({
     activeTool,
@@ -34,20 +97,42 @@ export function UiPlayground() {
   const boardPreview = (
     <section className="mt-6 gap-4 flex flex-col">
       <p className="text-muted-foreground text-sm">{t('showcase.boardHint')}</p>
-      <div className="border-border bg-canvas min-w-0 gap-6 rounded-lg p-4 flex min-h-[440px] flex-col justify-between border">
-        <div className="flex justify-center overflow-x-auto">
-          <BoardToolbar activeTool={activeTool} onToolChange={setActiveTool} />
-        </div>
-        <div className="gap-4 flex flex-wrap items-end justify-between">
-          <StickyColorPicker selectedColor={color} onColorChange={setColor} />
-          <BoardZoomControl
-            zoomPercent={zoomPercent}
-            onZoomIn={() => setZoomPercent((value) => Math.min(value + 25, 200))}
-            onZoomOut={() => setZoomPercent((value) => Math.max(value - 25, 25))}
-            onFitAll={() => setZoomPercent(100)}
-            canZoomIn={zoomPercent < 200}
-            canZoomOut={zoomPercent > 25}
+      <div className="border-border bg-canvas min-w-0 rounded-lg relative min-h-[440px] overflow-hidden border">
+        <div ref={canvasContainer} className="inset-0 absolute">
+          <BoardCanvas
+            width={containerSize.width}
+            height={containerSize.height}
+            onClick={handleCanvasClick}
           />
+        </div>
+        <div className="inset-0 p-4 pointer-events-none absolute flex flex-col justify-between">
+          <div className="flex justify-center">
+            <BoardToolbar
+              activeTool={activeTool}
+              onToolChange={setActiveTool}
+              className="pointer-events-auto"
+              disabledTools={['arrow', 'select', 'sticky', 'text']}
+            />
+            <Button onClick={create5000Elements} className="pointer-events-auto">
+              {t('showcase.create5000')}
+            </Button>
+          </div>
+          <div className="gap-4 flex flex-wrap items-end justify-between">
+            <StickyColorPicker
+              selectedColor={color}
+              onColorChange={setColor}
+              className="pointer-events-auto"
+            />
+            <BoardZoomControl
+              zoomPercent={Math.round(camera.scale * 100)}
+              onZoomIn={zoomInHandle}
+              onZoomOut={zoomOutHandle}
+              onFitAll={fitAllHandle}
+              canZoomIn={camera.scale < CAMERA_ZOOM_CONFIG.max}
+              canZoomOut={camera.scale > CAMERA_ZOOM_CONFIG.min}
+              className="pointer-events-auto"
+            />
+          </div>
         </div>
       </div>
     </section>

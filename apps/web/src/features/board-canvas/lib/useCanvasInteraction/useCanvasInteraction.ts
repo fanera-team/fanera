@@ -1,13 +1,13 @@
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { Vector2d } from 'konva/lib/types'
-import { zoomCameraTo } from '../lib/camera'
+import { panCameraToPointer, zoomCameraByWheel, zoomCameraToPointer } from '@/entities/canvas'
 import type { Layer as LayerType } from 'konva/lib/Layer'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { CAMERA_THROTTLE_MS, CAMERA_ZOOM_CONFIG, CAMERA_THROTTLE_OPTIONS } from '../config/camera'
 import type { KonvaNodeEvents } from 'react-konva'
 import { useCanvasStore, type Camera } from '@/entities/canvas'
-import { getPointerPosition } from '../lib/pointer'
+import { getPointerPosition } from '../pointer/pointer'
 import { throttle } from '@/shared/lib/throttle'
+import { CAMERA_THROTTLE_MS, CAMERA_THROTTLE_OPTIONS, PAN_MOUSE_BUTTON } from '../../config/camera'
 
 type UseCanvasInteractionReturn = {
   camera: Camera
@@ -30,7 +30,7 @@ export function useCanvasInteraction({
 
   const [isPanning, setIsPanning] = useState(false)
   const dragStart = useRef<Vector2d>({ x: 0, y: 0 })
-  const cameraStart = useRef<Vector2d>({ x: 0, y: 0 })
+  const cameraStart = useRef<Camera>({ x: 0, y: 0, scale: 1 })
 
   const throttledSetCamera = useMemo(
     () => throttle(setCamera, CAMERA_THROTTLE_MS, CAMERA_THROTTLE_OPTIONS),
@@ -46,7 +46,7 @@ export function useCanvasInteraction({
       const pointerPos = getPointerPosition(e)
       if (!pointerPos) return
 
-      const isMiddleButton = e.evt.button === 1
+      const isMiddleButton = e.evt.button === PAN_MOUSE_BUTTON
       if (!isMiddleButton) return
 
       setIsPanning(true)
@@ -63,13 +63,9 @@ export function useCanvasInteraction({
       const pointerPos = getPointerPosition(e)
       if (!pointerPos) return
 
-      const dx = pointerPos.x - dragStart.current.x
-      const dy = pointerPos.y - dragStart.current.y
+      const pannedCamera = panCameraToPointer(cameraStart.current, dragStart.current, pointerPos)
 
-      layerRef.current?.setPosition({
-        x: cameraStart.current.x + dx,
-        y: cameraStart.current.y + dy,
-      })
+      layerRef.current?.setPosition({ x: pannedCamera.x, y: pannedCamera.y })
       layerRef.current?.batchDraw()
     },
     [isPanning, layerRef],
@@ -93,21 +89,9 @@ export function useCanvasInteraction({
       const pointerPos = getPointerPosition(e)
       if (!pointerPos) return
 
-      const oldScale = camera.scale
+      const newScale = zoomCameraByWheel(camera.scale, e.evt.deltaY)
 
-      const direction = e.evt.deltaY > 0 ? -1 : 1
-
-      const newScale =
-        direction > 0
-          ? oldScale * CAMERA_ZOOM_CONFIG.scaleFactor
-          : oldScale / CAMERA_ZOOM_CONFIG.scaleFactor
-
-      const clampedScale = Math.max(
-        CAMERA_ZOOM_CONFIG.min,
-        Math.min(newScale, CAMERA_ZOOM_CONFIG.max),
-      )
-
-      throttledSetCamera(zoomCameraTo(camera, pointerPos, clampedScale))
+      throttledSetCamera(zoomCameraToPointer(camera, pointerPos, newScale))
     },
     [camera, throttledSetCamera],
   )

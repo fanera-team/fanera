@@ -1,5 +1,5 @@
 import { DEFAULT_RECTANGLE_SHAPE } from '../config/elementDefaults'
-import type { ShapeElement } from '../model/elementTypes'
+import { ELEMENT_TYPE, SHAPE_TYPE, type RectangleElement } from '../model/elementTypes'
 
 type CreateRectangleElementParams = {
   x: number
@@ -11,12 +11,12 @@ type CreateRectangleElementParams = {
   rotation?: number
 }
 
-export function createRectangleElement(params: CreateRectangleElementParams): ShapeElement {
+export function createRectangleElement(params: CreateRectangleElementParams): RectangleElement {
   const { x, y, fill, height, rotation, stroke, width } = params
   return {
     id: crypto.randomUUID(),
-    type: 'shape',
-    shapeType: 'rectangle',
+    type: ELEMENT_TYPE.SHAPE,
+    shapeType: SHAPE_TYPE.RECTANGLE,
     x: x,
     y: y,
     width: width ?? DEFAULT_RECTANGLE_SHAPE.width,

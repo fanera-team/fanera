@@ -1,12 +1,15 @@
-export type ElementType = 'shape'
-// | 'sticky'
-// | 'text'
-// | 'image'
-// | 'connector'
-// | 'group'
-// | 'frame'
+export const ELEMENT_TYPE = {
+  SHAPE: 'shape',
+} as const
 
-export type ShapeType = 'rectangle' | 'circle'
+export type ElementType = (typeof ELEMENT_TYPE)[keyof typeof ELEMENT_TYPE]
+
+export const SHAPE_TYPE = {
+  RECTANGLE: 'rectangle',
+  CIRCLE: 'circle',
+} as const
+
+export type ShapeType = (typeof SHAPE_TYPE)[keyof typeof SHAPE_TYPE]
 
 export interface BaseElement {
   id: string
@@ -22,18 +25,22 @@ export interface BaseShape {
 }
 
 export interface RectangleShape extends BaseShape {
-  shapeType: 'rectangle'
+  shapeType: typeof SHAPE_TYPE.RECTANGLE
   width: number
   height: number
 }
 
 export interface CircleShape extends BaseShape {
-  shapeType: 'circle'
+  shapeType: typeof SHAPE_TYPE.CIRCLE
   radius: number
 }
 
 export type Shape = RectangleShape | CircleShape
 
-export type ShapeElement = BaseElement & Shape
+export type RectangleElement = BaseElement & RectangleShape
+
+export type CircleElement = BaseElement & CircleShape
+
+export type ShapeElement = RectangleElement | CircleElement
 
 export type Element = ShapeElement

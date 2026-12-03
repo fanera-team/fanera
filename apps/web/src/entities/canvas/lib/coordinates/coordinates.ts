@@ -1,5 +1,5 @@
 import type { Vector2d } from 'konva/lib/types'
-import type { Camera } from '../model/canvas-store'
+import type { Camera } from '../../model/canvas-store'
 
 export function screenToWorld(camera: Camera, screenX: number, screenY: number): Vector2d {
   return {

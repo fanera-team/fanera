@@ -45,7 +45,7 @@ export function BoardZoomControl({
       >
         <Icon name="zoom-out" />
       </Button>
-      <output className="text-foreground text-sm font-semibold w-[66px] text-center">
+      <output className="text-foreground text-sm font-semibold w-[66px] text-center select-none">
         {zoomPercent}%
       </output>
       <Button

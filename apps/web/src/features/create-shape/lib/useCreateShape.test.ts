@@ -1,0 +1,87 @@
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, test } from 'vitest'
+import { useCanvasStore } from '@/entities/canvas'
+import { ELEMENT_TYPE, SHAPE_TYPE, useElementsStore } from '@/entities/element'
+import type { StickyColor } from '@/shared/components/ui'
+import { COLOR_ACCORDANCE } from '../config/colorAccordance'
+import { useCreateShape } from './useCreateShape'
+
+describe('useCreateShape', () => {
+  beforeEach(() => {
+    useElementsStore.setState({ elements: [] })
+    useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 } })
+  })
+
+  test('creates rectangle shape on canvas click', () => {
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }))
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+
+    const elements = useElementsStore.getState().elements
+    expect(elements).toHaveLength(1)
+    expect(elements[0].type).toBe(ELEMENT_TYPE.SHAPE)
+    expect(elements[0].shapeType).toBe(SHAPE_TYPE.RECTANGLE)
+  })
+
+  test('creates two rectangle shapes on canvas click', () => {
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }))
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+      result.current.handleCanvasClick?.({ x: 400, y: 400 })
+    })
+
+    expect(useElementsStore.getState().elements).toHaveLength(2)
+  })
+
+  test('creates element with selected color', () => {
+    const { result, rerender } = renderHook(
+      ({ color }: { color: StickyColor }) => useCreateShape({ activeTool: 'shape', color }),
+      { initialProps: { color: 'yellow' } },
+    )
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+
+    rerender({ color: 'pink' })
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+
+    const elements = useElementsStore.getState().elements
+    expect(elements).toHaveLength(2)
+    expect(elements[0].fill).toBe(COLOR_ACCORDANCE.yellow)
+    expect(elements[1].fill).toBe(COLOR_ACCORDANCE.pink)
+  })
+
+  test('creates element in world coordinates', () => {
+    useCanvasStore.getState().setCamera({ x: 100, y: 50, scale: 2 })
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }))
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 340, y: 270 })
+    })
+
+    const [element] = useElementsStore.getState().elements
+    expect(element.x).toBe(120)
+    expect(element.y).toBe(110)
+  })
+
+  test.each(['select', 'sticky', 'text', 'arrow'] as const)(
+    'does not create element for %s tool',
+    (activeTool) => {
+      const { result } = renderHook(() => useCreateShape({ activeTool, color: 'yellow' }))
+
+      expect(result.current.handleCanvasClick).toBeNull()
+
+      act(() => {
+        result.current.handleCanvasClick?.({ x: 300, y: 300 })
+      })
+
+      expect(useElementsStore.getState().elements).toHaveLength(0)
+    },
+  )
+})
