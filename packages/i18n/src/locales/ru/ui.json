@@ -4,6 +4,14 @@
     "increment": "Увеличить",
     "decrement": "Уменьшить"
   },
+  "auth": {
+    "loading": "Загрузка…",
+    "sessionCheckFailed": "Не удалось проверить сессию.",
+    "retry": "Повторить",
+    "loginPlaceholder": "Вход – форма появится в следующем PR",
+    "registerPlaceholder": "Регистрация – форма появится в следующем PR",
+    "boardsPlaceholder": "Доски"
+  },
   "language": {
     "label": "Язык",
     "ru": "Русский",
@@ -26,6 +34,11 @@
     "profile": "Профиль",
     "settings": "Настройки",
     "signOut": "Выйти"
+  },
+  "roles": {
+    "owner": "Владелец",
+    "editor": "Редактор",
+    "viewer": "Зритель"
   },
   "showcase": {
     "title": "Проверка компонентов",
@@ -59,6 +72,12 @@
       "out": "Уменьшить масштаб",
       "in": "Увеличить масштаб",
       "fitAll": "Показать всё"
+    },
+    "saveStatus": {
+      "saved": "Сохранено",
+      "saving": "Сохраняется",
+      "offline": "Нет связи",
+      "error": "Ошибка сохранения"
     }
   },
   "stories": {
@@ -89,6 +108,22 @@
       "zoom": "Масштаб",
       "apply": "Применить",
       "boardSettings": "Настройки доски"
+    },
+    "workspaceRow": {
+      "baseName": "Команда Fanera",
+      "baseMeta": "3 доски · 5 участников",
+      "editorName": "Учебный проект",
+      "editorMeta": "2 доски · 4 участника",
+      "viewerName": "Личные заметки",
+      "viewerMeta": "1 доска · 2 участника"
+    },
+    "boardRow": {
+      "baseTitle": "План релиза",
+      "baseMeta": "Обновлена сегодня",
+      "basePeople": "2 сейчас",
+      "alternateTitle": "Сценарии онбординга",
+      "alternateMeta": "Обновлена вчера",
+      "alternatePeople": "Нет участников"
     }
   },
   "theme": {
@@ -103,7 +138,9 @@
     "deleteBoardDescription": "Доска и все её элементы будут удалены безвозвратно.",
     "deleteBoardSuccess": "Доска удалена"
   },
-  "dialog": { "close": "Закрыть" },
+  "dialog": {
+    "close": "Закрыть"
+  },
   "toast": {
     "containerAriaLabel": "Уведомления",
     "close": "Закрыть уведомление",
