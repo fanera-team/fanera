@@ -1,3 +1,4 @@
+import { PROBLEM_CONTENT_TYPE, PROBLEM_TYPE } from '@fanera/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -12,6 +13,18 @@ import { LoginForm } from './LoginForm'
 import { RegisterForm } from './RegisterForm'
 
 const credentials = { email: 'anna@example.com', password: 'test-password' }
+
+function problemResponse(
+  status: number,
+  title: string,
+  code: string,
+  headers: Record<string, string> = {},
+) {
+  return Response.json(
+    { type: PROBLEM_TYPE, title, status, code },
+    { status, headers: { ...headers, 'Content-Type': PROBLEM_CONTENT_TYPE } },
+  )
+}
 
 function renderForm(form: ReactElement) {
   const queryClient = new QueryClient()
@@ -70,7 +83,7 @@ it('блокирует регистрацию, пока отправляется
   await user.click(submit)
   expect(fetchMock).toHaveBeenCalledOnce()
 
-  finishLogin(new Response(null, { status: 401 }))
+  finishLogin(problemResponse(401, 'Unauthorized', 'INVALID_CREDENTIALS'))
   await waitFor(() => expect(submit).toBeEnabled())
   await user.click(submit)
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
@@ -81,12 +94,8 @@ it.each(['2', 'Thu, 01 Jan 2026 00:00:02 GMT'])(
   async (header) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(null, {
-          status: 429,
-          headers: { 'Retry-After': header },
-        }),
+    const fetchMock = vi.fn(async () =>
+      problemResponse(429, 'Too Many Requests', 'AUTH_RATE_LIMITED', { 'Retry-After': header }),
     )
     vi.stubGlobal('fetch', fetchMock)
     renderForm(
@@ -143,10 +152,18 @@ describe('LoginForm', () => {
   })
 
   it.each([
-    [401, 'Неверный email или пароль'],
-    [503, 'Что-то пошло не так. Попробуйте ещё раз.'],
-  ])('локализует ошибку HTTP %s', async (status, message) => {
-    const fetchMock = vi.fn(async () => new Response(null, { status }))
+    {
+      status: 401,
+      response: () => problemResponse(401, 'Unauthorized', 'INVALID_CREDENTIALS'),
+      message: 'Неверный email или пароль',
+    },
+    {
+      status: 503,
+      response: () => new Response(null, { status: 503 }),
+      message: 'Что-то пошло не так. Попробуйте ещё раз.',
+    },
+  ])('локализует ошибку HTTP $status', async ({ response, message }) => {
+    const fetchMock = vi.fn(async () => response())
     vi.stubGlobal('fetch', fetchMock)
     renderForm(<LoginForm />)
     fillCredentials()
@@ -184,10 +201,13 @@ describe('RegisterForm', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('показывает на русском ошибку 409 при занятом email', async () => {
+  it.each([
+    ['EMAIL_ALREADY_EXISTS', 'Пользователь с таким email уже существует'],
+    ['UNRECOGNIZED_CONFLICT', 'Что-то пошло не так. Попробуйте ещё раз.'],
+  ])('локализует ошибку 409 с кодом %s', async (code, message) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(null, { status: 409 })),
+      vi.fn(async () => problemResponse(409, 'Conflict', code)),
     )
     renderForm(<RegisterForm />)
     fillCredentials()
@@ -195,9 +215,7 @@ describe('RegisterForm', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Пользователь с таким email уже существует',
-    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
     expect(getAccessToken()).toBeNull()
   })
 })

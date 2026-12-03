@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { authResponseSchema } from '@fanera/contracts'
+import { authResponseSchema, PROBLEM_CONTENT_TYPE, PROBLEM_TYPE } from '@fanera/contracts'
 
 const mockAuthResponse = authResponseSchema.parse({
   accessToken: 'e2e-access-token',
@@ -73,7 +73,18 @@ test('регистрация, восстановление сессии посл
 
 test('показывает ошибку 401 при входе с неверным паролем', async ({ page }) => {
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401 }))
-  await page.route('**/api/auth/login', (route) => route.fulfill({ status: 401 }))
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: PROBLEM_CONTENT_TYPE,
+      json: {
+        type: PROBLEM_TYPE,
+        title: 'Unauthorized',
+        status: 401,
+        code: 'INVALID_CREDENTIALS',
+      },
+    }),
+  )
 
   await page.goto('/login')
   await page.getByLabel('Email').fill('anna@example.com')

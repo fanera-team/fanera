@@ -2,11 +2,9 @@ import type { TFunction } from 'i18next'
 import type { z } from 'zod'
 import { ApiError } from '@/shared/api'
 
-export function getAuthErrorKey(action: 'login' | 'register', error: Error) {
+export function getAuthErrorKey(error: unknown): string {
   if (error instanceof ApiError) {
-    if (action === 'login' && error.status === 401) return 'INVALID_CREDENTIALS'
-    if (action === 'register' && error.status === 409) return 'EMAIL_ALREADY_EXISTS'
-    if (error.status === 429) return 'AUTH_RATE_LIMITED'
+    return error.problem?.code ?? 'UNKNOWN'
   }
   return error instanceof TypeError ? 'NETWORK' : 'UNKNOWN'
 }

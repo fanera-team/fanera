@@ -74,12 +74,10 @@ export function RegisterForm() {
           />
           {(register.error || register.isRateLimited) && (
             <p role="alert" className="text-destructive text-sm">
-              {t(
-                register.error ? getAuthErrorKey('register', register.error) : 'AUTH_RATE_LIMITED',
-                {
-                  ns: 'errors',
-                },
-              )}
+              {t(register.error ? getAuthErrorKey(register.error) : 'AUTH_RATE_LIMITED', {
+                ns: 'errors',
+                defaultValue: t('UNKNOWN', { ns: 'errors' }),
+              })}
             </p>
           )}
           <Button

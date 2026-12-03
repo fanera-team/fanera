@@ -61,8 +61,9 @@ export function LoginForm() {
           />
           {(login.error || login.isRateLimited) && (
             <p role="alert" className="text-destructive text-sm">
-              {t(login.error ? getAuthErrorKey('login', login.error) : 'AUTH_RATE_LIMITED', {
+              {t(login.error ? getAuthErrorKey(login.error) : 'AUTH_RATE_LIMITED', {
                 ns: 'errors',
+                defaultValue: t('UNKNOWN', { ns: 'errors' }),
               })}
             </p>
           )}
