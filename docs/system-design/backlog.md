@@ -84,7 +84,7 @@
 | ID | Задача | Кто | Размер | Зависит от | Готово, когда |
 |---|---|---|---|---|---|
 | T3-01 | Dockerfile (multi-stage): один образ на три роли, роль выбирается командой запуска | devops | S | T1-04 | |
-| T3-02 🔥 | Прод-compose: nginx (статика фронтенда, `/collab/socket.io` только websocket-транспорт, board affinity по `boardId` — Р-25), 2× `api`, 2× `collab`, 1× `worker`, Postgres, Redis, SeaweedFS (Р-44) | devops | M | T3-01 | MVP открывается по домену |
+| T3-02 🔥 | Прод-compose: nginx (статика фронтенда, `/collab/socket.io` только websocket-транспорт, board affinity по `boardId` — Р-25), 2× `api`, 2× `collab`, 1× `worker`, Postgres, Redis, SeaweedFS (Р-69) | devops | M | T3-01 | MVP открывается по домену |
 | T3-03 | Релиз: release-ветка + кнопка в GitHub → сборка → образ в GHCR → деплой по SSH → `prisma migrate deploy` до запуска нового кода | devops | M | T3-02 | релиз одной кнопкой (требование ТЗ) |
 | T3-04 | Секреты в GitHub Secrets, `.env` только на сервере | devops | S | T3-03 | в репозитории нет ни одного секрета |
 | T3-05 | Метрики `prom-client` на `/metrics`: REST, WebSocket, collab (в том числе `collab_compaction_mismatch_total`, `collab_invalid_updates_total`), очереди ([deep-dive §12](deep-dive.md#12-observability)) | бэк | M | T2-11 | |
