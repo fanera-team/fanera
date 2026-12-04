@@ -13,7 +13,7 @@
     "test:e2e": "pnpm --filter @fanera/contracts build && playwright test",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "mock:auth": "node mock-auth-server.mjs"
+    "mock:auth": "node scripts/mock-auth-server.mjs"
   },
   "dependencies": {
     "@fanera/contracts": "workspace:*",
