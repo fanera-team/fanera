@@ -1,11 +1,11 @@
-import {
-  authResponseSchema,
-  type AuthResponse,
-  type LoginBody,
-  type RegisterBody,
-} from '@fanera/contracts'
+import type { AuthResponse, LoginBody, RegisterBody } from '@fanera/contracts'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
-import { throwApiError } from './api-error'
+import {
+  parseAuthResponse,
+  requestCredentials,
+  requestLogout,
+  requestRefresh,
+} from './auth-requests'
 
 let refreshInFlight: Promise<AuthResponse | null> | null = null
 let pendingLogouts = 0
@@ -32,14 +32,7 @@ export function notifySessionExpired() {
 }
 
 async function authenticate(action: 'login' | 'register', body: LoginBody | RegisterBody) {
-  const response = await fetch(`/api/auth/${action}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) return throwApiError(response)
-  const result = authResponseSchema.parse(await response.json())
+  const result = await requestCredentials(action, body)
   sessionRevision += 1
   setAccessToken(result.accessToken)
   return result
@@ -58,12 +51,7 @@ export async function logout(options?: { all?: boolean }): Promise<void> {
   pendingLogouts += 1
   const token = getAccessToken()
   try {
-    const response = await fetch(options?.all ? '/api/auth/logout?all=true' : '/api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    })
-    if (!response.ok) await throwApiError(response)
+    await requestLogout(token, options?.all)
   } finally {
     pendingLogouts -= 1
   }
@@ -77,17 +65,14 @@ export function refreshSession(): Promise<AuthResponse | null> {
   // A refresh started for an old session must not restore it after logout or login.
   const revision = sessionRevision
   refreshInFlight = (async () => {
-    const response = await fetch('/api/auth/refresh', {
-      method: 'POST',
-      credentials: 'include',
-    })
+    const response = await requestRefresh()
     if (revision !== sessionRevision || pendingLogouts > 0) return null
     if (response.status === 401) {
       notifySessionExpired()
       return null
     }
     if (!response.ok) throw new Error(`Refresh failed: ${response.status}`)
-    const result = authResponseSchema.parse(await response.json())
+    const result = await parseAuthResponse(response)
     if (revision !== sessionRevision || pendingLogouts > 0) return null
     setAccessToken(result.accessToken)
     return result
