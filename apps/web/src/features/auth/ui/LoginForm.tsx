@@ -12,6 +12,7 @@ import {
   FormMessage,
   Input,
 } from '@/shared/components/ui'
+import { routes } from '@/shared/config/routes'
 import { authValidationMessages, getAuthErrorKey } from '../model/auth-messages'
 import { useLoginMutation } from '../model/auth-mutations'
 import { AuthFormLayout } from './AuthFormLayout'
@@ -28,7 +29,7 @@ export function LoginForm() {
   return (
     <AuthFormLayout
       title={t('auth.loginTitle')}
-      alternatePath="/register"
+      alternatePath={routes.register}
       alternateLabel={t('auth.signUp')}
     >
       <Form {...form}>

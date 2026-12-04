@@ -99,6 +99,7 @@ describe('App layout', () => {
 
     await user.click(await screen.findByRole('button', { name: 'User menu' }))
     expect(await screen.findByText(mockAuthResponse.user.name)).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([path]) => path === '/api/auth/refresh')).toHaveLength(1)
     await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()

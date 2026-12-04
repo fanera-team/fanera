@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import type { routes } from '@/shared/config/routes'
 
 interface AuthFormLayoutProps {
   title: string
-  alternatePath: '/login' | '/register'
+  alternatePath: (typeof routes)['login' | 'register']
   alternateLabel: string
   children: ReactNode
 }
