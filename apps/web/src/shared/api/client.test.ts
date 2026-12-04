@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, ApiError } from './client'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
-import { subscribeToSessionExpiry } from './auth'
+import { ApiError } from './api-error'
+import { login, logout, subscribeToSessionExpiry } from './auth'
+import { apiRequest } from './client'
 import { mockAuthResponse } from './test-fixtures'
 
 beforeEach(() => {
@@ -121,10 +122,12 @@ describe('apiRequest', () => {
     expect(refreshCalls).toBe(1)
   })
 
-  it('rejects with ApiError when an in-flight refresh rejects', async () => {
+  it.each(['network error', '503'])('rejects with ApiError after a refresh %s', async (failure) => {
     setAccessToken('old')
-    let rejectRefresh!: (reason?: unknown) => void
-    const pendingRefresh = new Promise<Response>((_, reject) => {
+    let finishRefresh!: (response: Response) => void
+    let rejectRefresh!: (reason: unknown) => void
+    const pendingRefresh = new Promise<Response>((resolve, reject) => {
+      finishRefresh = resolve
       rejectRefresh = reject
     })
 
@@ -141,7 +144,8 @@ describe('apiRequest', () => {
     const second = apiRequest('/boards')
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
-    rejectRefresh(new Error('Network error'))
+    if (failure === '503') finishRefresh(new Response(null, { status: 503 }))
+    else rejectRefresh(new TypeError('Network error'))
 
     await expect(first).rejects.toBeInstanceOf(ApiError)
     await expect(first).rejects.toMatchObject({ status: 401 })
@@ -152,4 +156,31 @@ describe('apiRequest', () => {
 
     unsubscribe()
   })
+
+  it.each([false, true])(
+    'discards a stale 401 after logout (new login: %s)',
+    async (signInAgain) => {
+      setAccessToken('previous-session')
+      let finishRequest!: (response: Response) => void
+      const pendingRequest = new Promise<Response>((resolve) => {
+        finishRequest = resolve
+      })
+      const fetchMock = vi.fn(async (path: string) => {
+        if (path === '/api/auth/logout') return new Response(null, { status: 204 })
+        if (path === '/api/auth/login') return Response.json(mockAuthResponse)
+        return pendingRequest
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const result = apiRequest('/boards')
+      await logout()
+      if (signInAgain) await login({ email: 'new@example.com', password: 'test-password' })
+      finishRequest(new Response(null, { status: 401 }))
+
+      await expect(result).rejects.toMatchObject({ status: 401 })
+      expect(fetchMock.mock.calls.filter(([path]) => path === '/api/boards')).toHaveLength(1)
+      expect(fetchMock.mock.calls.some(([path]) => path === '/api/auth/refresh')).toBe(false)
+      expect(getAccessToken()).toBe(signInAgain ? mockAuthResponse.accessToken : null)
+    },
+  )
 })

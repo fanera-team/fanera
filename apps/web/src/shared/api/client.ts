@@ -1,17 +1,11 @@
-import { problemSchema, type Problem } from '@fanera/contracts'
 import { getAccessToken } from './access-token'
-import { getRefreshInFlight, notifySessionExpired, refreshSession } from './auth'
-
-export class ApiError extends Error {
-  readonly status: number
-  readonly problem: Problem | null
-
-  constructor(status: number, problem: Problem | null, message?: string) {
-    super(message ?? problem?.detail ?? `HTTP ${status}`)
-    this.status = status
-    this.problem = problem
-  }
-}
+import { ApiError, throwApiError } from './api-error'
+import {
+  getRefreshInFlight,
+  getSessionRevision,
+  notifySessionExpired,
+  refreshSession,
+} from './auth'
 
 async function requestOnce(path: string, init: RequestInit, token: string | null) {
   const headers = new Headers(init.headers)
@@ -19,22 +13,21 @@ async function requestOnce(path: string, init: RequestInit, token: string | null
   return fetch(`/api${path}`, { ...init, headers })
 }
 
-async function throwApiError(response: Response): Promise<never> {
-  let problem: Problem | null = null
-  if (response.headers.get('content-type')?.includes('application/problem+json')) {
-    const parsed = problemSchema.safeParse(await response.json())
-    if (parsed.success) problem = parsed.data
-  }
-  throw new ApiError(response.status, problem)
-}
-
-async function notifyIfTokenIsStillExpired(sentToken: string | null) {
+async function notifyIfTokenIsStillExpired(sentToken: string | null, revision: number) {
   const activeRefresh = getRefreshInFlight()
   if (activeRefresh) await activeRefresh.catch(() => null)
-  if (sentToken && !getRefreshInFlight() && getAccessToken() === sentToken) notifySessionExpired()
+  if (
+    revision === getSessionRevision() &&
+    sentToken &&
+    !getRefreshInFlight() &&
+    getAccessToken() === sentToken
+  ) {
+    notifySessionExpired()
+  }
 }
 
 export async function apiRequest(path: string, init: RequestInit = {}) {
+  const revision = getSessionRevision()
   const sentToken = getAccessToken()
   const response = await requestOnce(path, init, sentToken)
   if (response.status !== 401 || path === '/auth/refresh') {
@@ -42,22 +35,27 @@ export async function apiRequest(path: string, init: RequestInit = {}) {
     return response
   }
 
+  if (revision !== getSessionRevision()) return throwApiError(response)
+
   const activeRefresh = getRefreshInFlight()
   try {
     if (activeRefresh) await activeRefresh
+    if (revision !== getSessionRevision()) return throwApiError(response)
 
     let retryToken = getAccessToken()
     if (!activeRefresh && retryToken === sentToken) {
       const refreshed = await refreshSession()
       retryToken = refreshed?.accessToken ?? getAccessToken()
     }
+    if (revision !== getSessionRevision()) return throwApiError(response)
+
     if (!retryToken || retryToken === sentToken) {
-      await notifyIfTokenIsStillExpired(sentToken)
+      await notifyIfTokenIsStillExpired(sentToken, revision)
       return throwApiError(response)
     }
 
     const retried = await requestOnce(path, init, retryToken)
-    if (retried.status === 401) await notifyIfTokenIsStillExpired(retryToken)
+    if (retried.status === 401) await notifyIfTokenIsStillExpired(retryToken, revision)
     if (!retried.ok) return throwApiError(retried)
     return retried
   } catch (error) {

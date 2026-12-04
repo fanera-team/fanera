@@ -1,7 +1,13 @@
+import type { UserPublic } from '@fanera/contracts'
 import { Navigate, Outlet } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/components/ui'
+import { routes } from '@/shared/config/routes'
 import { useAuthQuery } from '../model/auth-query'
+
+export interface AuthOutletContext {
+  user: UserPublic
+}
 
 function SessionCheckError({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation('ui')
@@ -18,8 +24,8 @@ export function AuthGuard() {
   const auth = useAuthQuery()
   if (auth.isPending) return <p role="status">{t('auth.loading')}</p>
   if (auth.isError) return <SessionCheckError onRetry={() => void auth.refetch()} />
-  if (!auth.data) return <Navigate to="/login" replace />
-  return <Outlet />
+  if (!auth.data) return <Navigate to={routes.login} replace />
+  return <Outlet context={{ user: auth.data } satisfies AuthOutletContext} />
 }
 
 export function GuestGuard() {
@@ -27,6 +33,6 @@ export function GuestGuard() {
   const auth = useAuthQuery()
   if (auth.isPending) return <p role="status">{t('auth.loading')}</p>
   if (auth.isError) return <SessionCheckError onRetry={() => void auth.refetch()} />
-  if (auth.data) return <Navigate to="/boards" replace />
+  if (auth.data) return <Navigate to={routes.boards} replace />
   return <Outlet />
 }

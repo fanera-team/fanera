@@ -1,4 +1,7 @@
 {
   "required": "Required field",
-  "invalidEmail": "Enter a valid email address"
+  "invalidEmail": "Enter a valid email address",
+  "invalidValue": "Enter a valid value",
+  "passwordMinLength": "Password must be at least {{length}} characters",
+  "maxLength": "Enter no more than {{length}} characters"
 }

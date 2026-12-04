@@ -1,5 +1,10 @@
 {
   "UNKNOWN": "Something went wrong. Please try again.",
+  "NETWORK": "Could not reach the server. Check your connection and try again.",
+  "INVALID_CREDENTIALS": "Incorrect email or password",
+  "EMAIL_ALREADY_EXISTS": "An account with this email already exists",
+  "AUTH_RATE_LIMITED": "Too many attempts. Please try again later.",
+  "SIGN_OUT_FAILED": "Could not end the session on the server. Check your connection.",
   "FORBIDDEN": "You do not have permission to perform this action.",
   "RATE_LIMITED": "Too many changes. Please try again later.",
   "TOO_LARGE": "The changes are too large to sync.",

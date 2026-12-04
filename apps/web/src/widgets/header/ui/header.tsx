@@ -16,7 +16,7 @@ import { cn } from '@/shared/lib/utils'
 
 export interface HeaderUser {
   name: string
-  email: string
+  email?: string
 }
 
 export interface HeaderProps {
@@ -75,7 +75,9 @@ export function Header({
             <div className="gap-3 px-3 py-2 flex items-start justify-between">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-foreground truncate">{user.name}</p>
-                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                {user.email && (
+                  <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                )}
               </div>
               <LanguageToggle />
             </div>
