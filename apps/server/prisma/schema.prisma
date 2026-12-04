@@ -23,12 +23,14 @@ enum Role {
 }
 
 // Минимальная таблица пользователей. Остальные поля из core.dbml
-// (password_hash, avatar_key, locale и т.д.) добавит задача про регистрацию
+// (avatar_key, locale и т.д.) добавят последующие задачи
 model User {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  email     String   @unique @db.Citext
-  name      String   @db.VarChar(100)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id           String   @id @default(uuid(7)) @db.Uuid
+  email        String   @unique @db.Citext
+  passwordHash String?  @map("password_hash")
+  name         String   @db.VarChar(100)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   ownedWorkspaces         Workspace[]       @relation("WorkspaceOwner")
   workspaceMemberships    WorkspaceMember[] @relation("WorkspaceMemberUser")
