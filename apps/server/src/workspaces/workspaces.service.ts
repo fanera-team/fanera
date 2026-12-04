@@ -1,0 +1,50 @@
+import {
+  workspaceSchema,
+  type CreateWorkspaceBody,
+  type Workspace,
+  type WorkspaceList,
+} from '@fanera/contracts';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { IdempotencyService } from '../common/idempotency/idempotency.service.js';
+import { toWorkspace } from './workspaces.mapper.js';
+import { WorkspacesRepository } from './workspaces.repository.js';
+
+@Injectable()
+export class WorkspacesService {
+  constructor(
+    private readonly workspaces: WorkspacesRepository,
+    private readonly idempotency: IdempotencyService,
+  ) {}
+
+  async list(userId: string): Promise<WorkspaceList> {
+    const rows = await this.workspaces.findActiveByUserId(userId);
+
+    return {
+      items: rows.map(({ workspace, role }) => toWorkspace(workspace, role)),
+    };
+  }
+
+  async create(
+    userId: string,
+    body: CreateWorkspaceBody,
+    idempotencyKey?: string,
+  ): Promise<Workspace> {
+    return this.idempotency.run(
+      {
+        userId,
+        key: idempotencyKey,
+        operation: 'workspace.create',
+        request: { method: 'POST', path: '/workspaces', body },
+        status: HttpStatus.CREATED,
+        responseSchema: workspaceSchema,
+      },
+      async (tx) => {
+        const { workspace, membership } = await this.workspaces.create(tx, {
+          name: body.name,
+          ownerId: userId,
+        });
+        return toWorkspace(workspace, membership.role);
+      },
+    );
+  }
+}

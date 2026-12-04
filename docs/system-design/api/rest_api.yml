@@ -212,6 +212,7 @@ paths:
     get:
       tags: [workspaces]
       summary: Мои воркспейсы
+      description: Активные воркспейсы, в которых состоит текущий пользователь, с его ролью в каждом. Если их нет, items пуст.
       responses:
         '200':
           description: OK
@@ -219,10 +220,12 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [items]
                 properties:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Workspace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [workspaces]
       summary: Создать воркспейс (создатель — owner)
@@ -235,14 +238,24 @@ paths:
             schema:
               type: object
               required: [name]
+              additionalProperties: false
               properties:
-                name: { type: string, maxLength: 100 }
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: >-
+                    Пробелы по краям обрезаются перед проверкой длины;
+                    ограничения 1–100 применяются к обрезанному значению.
       responses:
         '201':
           description: Created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /workspaces/{workspaceId}:
     parameters:
@@ -1141,6 +1154,11 @@ components:
       schema: { type: string, format: uuid }
 
   responses:
+    BadRequest:
+      description: Некорректный JSON в теле запроса
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Unauthorized:
       description: Нет или невалиден access-токен
       content:
@@ -1236,6 +1254,7 @@ components:
 
     Workspace:
       type: object
+      required: [id, name, myRole, createdAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
