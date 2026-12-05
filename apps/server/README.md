@@ -25,7 +25,15 @@ pnpm dev:server
 
 Сервер стартует и без Postgres/Redis (в лог пишет предупреждение), но `/health` тогда отвечает `503` и показывает, что недоступно.
 
-Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно и нужен Postgres: `docker compose up -d --wait`).
+Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно и используют базу `fanera_test`). На чистом Docker перед первым запуском e2e:
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres createdb -U fanera fanera_test
+pnpm --filter server test:e2e
+```
+
+Если задан `TEST_DATABASE_URL`, создай указанную в нём базу заранее. Миграции e2e применяют сами, но отсутствующую базу не создают.
 Отладка: `pnpm start:debug`, затем в VS Code — «Attach to Node Process».
 
 ### Три роли

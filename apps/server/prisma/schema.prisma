@@ -36,8 +36,28 @@ model User {
   workspaceMemberships    WorkspaceMember[] @relation("WorkspaceMemberUser")
   invitedWorkspaceMembers WorkspaceMember[] @relation("WorkspaceMemberInviter")
   idempotencyKeys         IdempotencyKey[]
+  refreshSessions         RefreshSession[]
 
   @@map("users")
+  @@schema("core")
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash Bytes     @unique @map("token_hash")
+  familyId  String    @default(uuid(7)) @map("family_id") @db.Uuid
+  userAgent String?   @map("user_agent")
+  ip        String?   @db.Inet
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_sessions")
   @@schema("core")
 }
 

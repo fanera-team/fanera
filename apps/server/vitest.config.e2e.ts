@@ -14,6 +14,7 @@ export default defineConfig({
       WEB_ORIGIN: 'http://localhost:5173',
       DATABASE_URL: testDatabaseUrl(),
       REDIS_URL: 'redis://localhost:6379',
+      JWT_ACCESS_SECRET: 'test-only-access-jwt-secret-with-32-chars',
     },
   },
 });

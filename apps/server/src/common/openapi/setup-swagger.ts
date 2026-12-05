@@ -64,9 +64,5 @@ export function setupSwagger(app: INestApplication): void {
 
   SwaggerModule.setup(SWAGGER_PATH, app, documentFactory, {
     jsonDocumentUrl: SWAGGER_JSON_PATH,
-    swaggerOptions: {
-      // Не терять введённый токен при перезагрузке страницы
-      persistAuthorization: true,
-    },
   });
 }

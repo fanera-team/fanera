@@ -102,15 +102,16 @@ paths:
   /auth/refresh:
     post:
       tags: [auth]
-      summary: Новый access-токен по refresh-cookie (ротация refresh)
-      description: Повторное использование уже использованного refresh-токена = признак кражи → отзываем всю семью сессий. Исключение — повтор предыдущего refresh в течение 10 с после ротации (несколько вкладок, потерянный ответ) — возвращаем ту же новую пару токенов (Р-59).
+      summary: Новый access-токен по refresh-cookie
+      description: |
+        Веха 1: refresh-токен из cookie остаётся действительным, сервер выдаёт новый access-токен без ротации refresh.
+        Веха 3 (Р-60): refresh ротируется при каждом запросе. Повтор уже использованного токена отзывает всю семью сессий,
+        кроме повтора предыдущего токена в течение 10 с: тогда сервер возвращает ту же новую пару токенов (Р-59).
       security:
         - refreshCookie: []
       responses:
         '200':
           description: OK
-          headers:
-            Set-Cookie: { schema: { type: string } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
@@ -119,11 +120,10 @@ paths:
   /auth/logout:
     post:
       tags: [auth]
-      summary: Выход (отзыв текущей сессии; ?all=true — всех сессий, WS-соединения отключаются)
-      parameters:
-        - in: query
-          name: all
-          schema: { type: boolean, default: false }
+      summary: Выход из текущей сессии
+      description: |
+        Веха 1: отзывает текущую refresh-сессию и очищает cookie.
+        Веха 3 (Р-60): параметр ?all=true позволит отозвать все сессии; связанные WS-соединения будут отключены.
       responses:
         '204': { description: 'OK' }
 

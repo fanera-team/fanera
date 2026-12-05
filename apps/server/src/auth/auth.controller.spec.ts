@@ -1,0 +1,171 @@
+import { INestApplication, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { configureApp } from '../configure-app.js';
+import { RedisService } from '../infra/redis/redis.service.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
+import { LoginRateLimitGuard } from './login-rate-limit.guard.js';
+
+describe('AuthController HTTP', () => {
+  const origin = 'http://localhost:5173';
+  const authResponse = {
+    accessToken: 'signed-access-token',
+    expiresIn: 900,
+    user: {
+      id: '019ac6a0-75bd-7653-beda-6fb26985a970',
+      name: 'Alice',
+      avatarUrl: null,
+    },
+  };
+  const auth = {
+    register: vi.fn(),
+    login: vi.fn(),
+    refresh: vi.fn(),
+    logout: vi.fn(),
+  };
+  const redis = { incrementWindow: vi.fn() };
+  let attempts = 0;
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AuthController],
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: ConfigService, useValue: { get: () => origin } },
+        { provide: RedisService, useValue: redis },
+        LoginRateLimitGuard,
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication<INestApplication<App>>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => app.close());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    attempts = 0;
+    redis.incrementWindow.mockImplementation(async () => ({
+      count: ++attempts,
+      retryAfterSeconds: 45,
+    }));
+  });
+
+  it('регистрация возвращает access в JSON и refresh только в защищённой cookie', async () => {
+    auth.register.mockResolvedValue({
+      body: authResponse,
+      refreshToken: 'random-refresh-token',
+    });
+
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({
+        email: 'alice@fanera.local',
+        name: 'Alice',
+        password: 'password123',
+      })
+      .expect(201);
+
+    expect(response.body).toEqual(authResponse);
+    expect(String(response.headers['set-cookie'])).toContain(
+      'rt=random-refresh-token',
+    );
+    expect(String(response.headers['set-cookie'])).toContain('HttpOnly');
+    expect(String(response.headers['set-cookie'])).toContain('Secure');
+    expect(String(response.headers['set-cookie'])).toContain('SameSite=Lax');
+    expect(String(response.headers['set-cookie'])).toContain('Path=/api/auth');
+    expect(JSON.stringify(response.body)).not.toContain('random-refresh-token');
+  });
+
+  it('вход отдаёт общий 401 без указания, существует ли email', async () => {
+    auth.login.mockRejectedValue(new UnauthorizedException());
+
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: 'alice@fanera.local', password: 'wrong' })
+      .expect(401);
+
+    expect(JSON.stringify(response.body)).not.toContain('alice@fanera.local');
+    expect(response.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('отклоняет некорректные данные регистрации до создания пользователя', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({ email: 'invalid', name: '', password: 'short' })
+      .expect(422);
+
+    expect(auth.register).not.toHaveBeenCalled();
+  });
+
+  it('шестую попытку входа с одного IP отклоняет с Retry-After', async () => {
+    auth.login.mockResolvedValue({
+      body: authResponse,
+      refreshToken: 'random-refresh-token',
+    });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'alice@fanera.local', password: 'password123' })
+        .expect(200);
+    }
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: 'alice@fanera.local', password: 'password123' })
+      .expect(429);
+
+    expect(response.headers['retry-after']).toBe('45');
+    expect(auth.login).toHaveBeenCalledTimes(5);
+    expect(redis.incrementWindow).toHaveBeenCalledTimes(6);
+  });
+
+  it('refresh требует допустимый Origin и cookie, выдаёт новый access без ротации', async () => {
+    auth.refresh.mockResolvedValue(authResponse);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Cookie', 'rt=random-refresh-token')
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Origin', 'https://other.example')
+      .set('Cookie', 'rt=random-refresh-token')
+      .expect(403);
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Origin', origin)
+      .set('Cookie', 'rt=random-refresh-token')
+      .expect(200);
+
+    expect(response.body).toEqual(authResponse);
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(auth.refresh).toHaveBeenCalledOnce();
+    expect(auth.refresh).toHaveBeenCalledWith('random-refresh-token');
+  });
+
+  it('выход отзывает сессию и удаляет cookie', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Origin', origin)
+      .set('Cookie', 'rt=random-refresh-token')
+      .expect(204);
+
+    expect(auth.logout).toHaveBeenCalledWith('random-refresh-token');
+    expect(String(response.headers['set-cookie'])).toContain('rt=;');
+    expect(String(response.headers['set-cookie'])).toContain('Path=/api/auth');
+  });
+
+  it('не отзывает cookie по запросу с чужого Origin', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Origin', 'https://other.example')
+      .set('Cookie', 'rt=random-refresh-token')
+      .expect(403);
+
+    expect(auth.logout).not.toHaveBeenCalled();
+  });
+});

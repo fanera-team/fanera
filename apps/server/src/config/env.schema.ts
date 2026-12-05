@@ -18,6 +18,15 @@ export const envSchema = z.object({
 
   // Redis из docker-compose.yml; rediss — вариант с TLS
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+
+  // Access JWT: секрет без значения по умолчанию, срок не больше 15 минут.
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_ACCESS_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(900)
+    .default(900),
 });
 
 export type Env = z.infer<typeof envSchema>;

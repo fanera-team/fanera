@@ -1,17 +1,24 @@
 import { type Me, meSchema } from '@fanera/contracts';
-import { Controller, Get, NotImplementedException } from '@nestjs/common';
+import { Controller, Get, UnauthorizedException } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 import { ApiAccessTokenAuth } from '../common/openapi/api-access-token-auth.decorator.js';
-import { ApiErrors } from '../common/openapi/api-errors.decorator.js';
+import {
+  CurrentUser,
+  type AuthenticatedUser,
+} from '../auth/current-user.decorator.js';
+import { UsersService } from './users.service.js';
 
 @ApiAccessTokenAuth()
 @Controller('me')
 export class MeController {
+  constructor(private readonly users: UsersService) {}
+
   @Get()
   @ApiOperation({ summary: 'Профиль текущего пользователя' })
   @ApiOkResponse({ description: 'ок', standardSchema: meSchema })
-  @ApiErrors(501)
-  getMe(): Me {
-    throw new NotImplementedException();
+  async getMe(@CurrentUser() user: AuthenticatedUser): Promise<Me> {
+    const profile = await this.users.findById(user.id);
+    if (profile === null) throw new UnauthorizedException();
+    return profile;
   }
 }

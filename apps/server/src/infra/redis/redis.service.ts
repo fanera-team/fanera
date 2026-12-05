@@ -53,6 +53,33 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
     await this.client.ping();
   }
 
+  /** Атомарный счётчик с TTL, который задаётся только при первом запросе. */
+  async incrementWindow(
+    key: string,
+    windowSeconds: number,
+  ): Promise<{ count: number; retryAfterSeconds: number }> {
+    const result: unknown = await this.client.eval(
+      `local count = redis.call('INCR', KEYS[1])
+       if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+       return {count, redis.call('TTL', KEYS[1])}`,
+      1,
+      key,
+      windowSeconds,
+    );
+    if (
+      !Array.isArray(result) ||
+      result.length !== 2 ||
+      typeof result[0] !== 'number' ||
+      typeof result[1] !== 'number'
+    ) {
+      throw new Error('invalid Redis counter result');
+    }
+    return {
+      count: result[0],
+      retryAfterSeconds: Math.max(1, result[1]),
+    };
+  }
+
   async onApplicationShutdown(): Promise<void> {
     if (this.client.status !== 'ready') {
       this.client.disconnect();
