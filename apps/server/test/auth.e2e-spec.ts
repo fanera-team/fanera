@@ -76,15 +76,18 @@ describe('Auth (e2e)', () => {
       .expect(409);
     await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set('Origin', origin)
       .send({ email, password: 'wrong-password' })
       .expect(401);
     await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set('Origin', origin)
       .send({ email: `${randomUUID()}${emailDomain}`, password })
       .expect(401);
 
     const login = await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set('Origin', origin)
       .send({ email, password })
       .expect(200);
     expect(login.body.user.id).toBe(user.id);

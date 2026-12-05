@@ -22,12 +22,13 @@ export class AccessTokenService {
 
   issue(userId: string): Promise<string> {
     uuidSchema.parse(userId);
+    const now = Math.floor(Date.now() / 1000);
 
     return new SignJWT({})
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(userId)
-      .setIssuedAt()
-      .setExpirationTime(Math.floor(Date.now() / 1000) + this.ttlSeconds)
+      .setIssuedAt(now)
+      .setExpirationTime(now + this.ttlSeconds)
       .sign(this.secret);
   }
 

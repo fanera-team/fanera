@@ -48,6 +48,8 @@ describe('RefreshSessionService', () => {
   });
 
   it('отвергает отсутствующую и истёкшую сессию', async () => {
+    await expect(service.findUserId('A'.repeat(43))).resolves.toBeNull();
+    expect(repository.findByHash).toHaveBeenCalledOnce();
     const token = await service.issue(userId);
     await expect(service.findUserId('x')).resolves.toBeNull();
     const saved = repository.create.mock.calls[0]?.[0];

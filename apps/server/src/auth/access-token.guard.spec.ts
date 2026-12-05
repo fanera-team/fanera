@@ -44,7 +44,10 @@ describe('Bearer guard and current user', () => {
         { provide: UsersService, useValue: users },
         {
           provide: ConfigService,
-          useValue: { get: () => 'http://localhost:5173' },
+          useValue: {
+            get: (name: string) =>
+              name === 'TRUST_PROXY_HOPS' ? 0 : 'http://localhost:5173',
+          },
         },
       ],
     }).compile();
@@ -83,6 +86,11 @@ describe('Bearer guard and current user', () => {
       .set('Authorization', 'Bearer valid')
       .expect(200);
     expect(response.body).toEqual({ id: userId });
+    await request(app.getHttpServer())
+      .get('/api/guard-test')
+      .set('Authorization', 'bearer valid')
+      .expect(200);
+    expect(tokens.verify).toHaveBeenCalledWith('valid');
 
     const profile = await request(app.getHttpServer())
       .get('/api/me')

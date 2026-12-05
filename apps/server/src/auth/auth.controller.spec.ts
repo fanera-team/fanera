@@ -35,7 +35,12 @@ describe('AuthController HTTP', () => {
       controllers: [AuthController],
       providers: [
         { provide: AuthService, useValue: auth },
-        { provide: ConfigService, useValue: { get: () => origin } },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (name: string) => (name === 'TRUST_PROXY_HOPS' ? 1 : origin),
+          },
+        },
         { provide: RedisService, useValue: redis },
         LoginRateLimitGuard,
       ],
@@ -86,6 +91,7 @@ describe('AuthController HTTP', () => {
 
     const response = await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set('Origin', origin)
       .send({ email: 'alice@fanera.local', password: 'wrong' })
       .expect(401);
 
@@ -110,17 +116,61 @@ describe('AuthController HTTP', () => {
     for (let attempt = 0; attempt < 5; attempt++) {
       await request(app.getHttpServer())
         .post('/api/auth/login')
+        .set('Origin', origin)
         .send({ email: 'alice@fanera.local', password: 'password123' })
         .expect(200);
     }
     const response = await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set('Origin', origin)
       .send({ email: 'alice@fanera.local', password: 'password123' })
       .expect(429);
 
     expect(response.headers['retry-after']).toBe('45');
     expect(auth.login).toHaveBeenCalledTimes(5);
     expect(redis.incrementWindow).toHaveBeenCalledTimes(6);
+  });
+
+  it('не устанавливает сессию при входе с чужого Origin', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('Origin', 'https://other.example')
+      .send({ email: 'alice@fanera.local', password: 'password123' })
+      .expect(403);
+    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(auth.login).not.toHaveBeenCalled();
+  });
+
+  it('пропускает вход при отказе Redis', async () => {
+    redis.incrementWindow.mockRejectedValueOnce(new Error('redis unavailable'));
+    auth.login.mockResolvedValue({
+      body: authResponse,
+      refreshToken: 'random-refresh-token',
+    });
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('Origin', origin)
+      .send({ email: 'alice@fanera.local', password: 'password123' })
+      .expect(200);
+    expect(auth.login).toHaveBeenCalledOnce();
+  });
+
+  it('разделяет лимит по адресам клиентов за одним proxy', async () => {
+    auth.login.mockResolvedValue({
+      body: authResponse,
+      refreshToken: 'random-refresh-token',
+    });
+    for (const address of ['192.0.2.1', '192.0.2.2']) {
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set('Origin', origin)
+        .set('X-Forwarded-For', address)
+        .send({ email: 'alice@fanera.local', password: 'password123' })
+        .expect(200);
+    }
+    const first = redis.incrementWindow.mock.calls[0]?.[0];
+    const second = redis.incrementWindow.mock.calls[1]?.[0];
+    expect(first).not.toBe(second);
   });
 
   it('refresh требует допустимый Origin и cookie, выдаёт новый access без ротации', async () => {
@@ -135,6 +185,11 @@ describe('AuthController HTTP', () => {
       .set('Origin', 'https://other.example')
       .set('Cookie', 'rt=random-refresh-token')
       .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set('Origin', origin)
+      .expect(401);
+    expect(auth.refresh).not.toHaveBeenCalled();
     const response = await request(app.getHttpServer())
       .post('/api/auth/refresh')
       .set('Origin', origin)

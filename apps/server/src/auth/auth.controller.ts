@@ -83,8 +83,10 @@ export class AuthController {
   @ApiErrors(400, 401, 422, 429)
   async login(
     @Body({ schema: loginBodySchema }) body: LoginBody,
+    @Headers('origin') origin: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResponse> {
+    this.checkOrigin(origin);
     const result = await this.auth.login(body);
     this.setRefreshCookie(response, result.refreshToken);
     return result.body;

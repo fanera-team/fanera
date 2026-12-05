@@ -17,6 +17,10 @@ import { RefreshSessionService } from './refresh-session.service.js';
 
 type AuthResult = { body: AuthResponse; refreshToken: string };
 
+// Argon2id с теми же параметрами, что PasswordService.hash.
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$54VyJ7wHRiB3kT1dJU/L4w$YBnoiLzR2xSM6vxHty9M00nU5zlfyN6x8q4fqlZdpFQ';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -79,7 +83,10 @@ export class AuthService {
     password: string,
   ): Promise<string | null> {
     const user = await this.users.findForAuthenticationByEmail(email);
-    if (user === null || user.passwordHash === null) return null;
+    if (user === null || user.passwordHash === null) {
+      await this.passwords.verify(password, DUMMY_PASSWORD_HASH);
+      return null;
+    }
 
     const matches = await this.passwords.verify(password, user.passwordHash);
     return matches ? user.id : null;

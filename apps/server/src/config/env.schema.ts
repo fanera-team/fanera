@@ -13,6 +13,9 @@ export const envSchema = z.object({
     .default('http://localhost:5173')
     .transform((value) => new URL(value).origin),
 
+  // Число доверенных proxy-хопов до API: локально 0, за nginx обычно 1.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+
   // Postgres из docker-compose.yml; пример — в .env.example
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 

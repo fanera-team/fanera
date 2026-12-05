@@ -48,11 +48,11 @@ describe('AuthService: password', () => {
   });
 
   it('отвергает вход, если пользователь не найден или пароль отсутствует', async () => {
+    const verify = vi.spyOn(PasswordService.prototype, 'verify');
     users.findForAuthenticationByEmail.mockResolvedValueOnce(null);
     await expect(
       auth.verifyPasswordForEmail(email, password),
     ).resolves.toBeNull();
-
     users.findForAuthenticationByEmail.mockResolvedValueOnce({
       id,
       passwordHash: null,
@@ -60,5 +60,9 @@ describe('AuthService: password', () => {
     await expect(
       auth.verifyPasswordForEmail(email, password),
     ).resolves.toBeNull();
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(verify.mock.calls[0]?.[1]).toMatch(/^\$argon2id\$/);
+    expect(verify.mock.calls[1]?.[1]).toBe(verify.mock.calls[0]?.[1]);
+    verify.mockRestore();
   });
 });

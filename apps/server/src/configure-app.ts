@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import helmet from 'helmet';
+import type { Express } from 'express';
 import type { Env } from './config/env.schema.js';
 import { HttpProblemFilter } from './common/filters/http-problem.filter.js';
 import { setupSwagger } from './common/openapi/setup-swagger.js';
@@ -8,6 +9,8 @@ import { ProblemValidationPipe } from './common/pipes/problem-validation.pipe.js
 
 export function configureApp(app: INestApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
+  const express = app.getHttpAdapter().getInstance() as Express;
+  express.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }));
 
   // health и metrics живут вне /api: их дёргают docker healthcheck и Prometheus
   app.setGlobalPrefix('api', { exclude: ['health', 'metrics'] });

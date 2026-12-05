@@ -29,7 +29,9 @@ export class AccessTokenGuard implements CanActivate {
       headers: { authorization?: string };
       user?: { id: string };
     }>();
-    const match = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '');
+    const match = /^Bearer ([^\s]+)$/i.exec(
+      request.headers.authorization ?? '',
+    );
     if (!match) throw new UnauthorizedException();
 
     const userId = await this.tokens.verify(match[1]);

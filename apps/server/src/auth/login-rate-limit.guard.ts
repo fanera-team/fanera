@@ -20,10 +20,14 @@ export class LoginRateLimitGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const address = request.ip ?? request.socket.remoteAddress ?? 'unknown';
     const key = `auth:login:${createHash('sha256').update(address).digest('hex')}`;
-    const { count, retryAfterSeconds } = await this.redis.incrementWindow(
-      key,
-      WINDOW_SECONDS,
-    );
+    let result: { count: number; retryAfterSeconds: number };
+    try {
+      result = await this.redis.incrementWindow(key, WINDOW_SECONDS);
+    } catch {
+      // Rate limit работает в режиме fail-open при недоступном Redis.
+      return true;
+    }
+    const { count, retryAfterSeconds } = result;
     if (count > MAX_ATTEMPTS) {
       context
         .switchToHttp()
