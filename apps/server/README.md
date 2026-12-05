@@ -25,7 +25,16 @@ pnpm dev:server
 
 Сервер стартует и без Postgres/Redis (в лог пишет предупреждение), но `/health` тогда отвечает `503` и показывает, что недоступно.
 
-Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно и нужен Postgres: `docker compose up -d --wait`).
+Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно и используют базу `fanera_test`). На чистом Docker e2e запускаются так:
+
+```bash
+docker compose up -d --wait postgres
+pnpm --filter server test:e2e
+```
+
+Миграции e2e применяют сами. `prisma migrate deploy` может создать отсутствующую базу при наличии прав; иначе базу из `TEST_DATABASE_URL` нужно подготовить заранее.
+
+За одним nginx установи `TRUST_PROXY_HOPS=1`, чтобы лимит входа использовал адрес клиента из `X-Forwarded-For`. Локально оставь `0`.
 Отладка: `pnpm start:debug`, затем в VS Code — «Attach to Node Process».
 
 ### Три роли

@@ -13,11 +13,23 @@ export const envSchema = z.object({
     .default('http://localhost:5173')
     .transform((value) => new URL(value).origin),
 
+  // Число доверенных proxy-хопов до API: локально 0, за nginx обычно 1.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+
   // Postgres из docker-compose.yml; пример — в .env.example
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 
   // Redis из docker-compose.yml; rediss — вариант с TLS
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+
+  // Access JWT: секрет без значения по умолчанию, срок не больше 15 минут.
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_ACCESS_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(900)
+    .default(900),
 });
 
 export type Env = z.infer<typeof envSchema>;

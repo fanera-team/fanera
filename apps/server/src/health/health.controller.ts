@@ -10,6 +10,7 @@ import {
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Public } from '../auth/public.decorator.js';
 import { HealthService } from './health.service.js';
 
 /**
@@ -17,6 +18,7 @@ import { HealthService } from './health.service.js';
  * 200 — всё работает, 503 — какая-то зависимость недоступна
  * (по коду ответа решают машины, тело — для человека).
  */
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}
