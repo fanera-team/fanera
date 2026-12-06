@@ -80,7 +80,7 @@ export class AuthController {
     standardSchema: authResponseSchema,
     headers: REFRESH_COOKIE_RESPONSE_HEADERS,
   })
-  @ApiErrors(400, 401, 422, 429)
+  @ApiErrors(400, 401, 403, 422, 429)
   async login(
     @Body({ schema: loginBodySchema }) body: LoginBody,
     @Headers('origin') origin: string | undefined,

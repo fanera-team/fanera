@@ -28,7 +28,7 @@ pnpm dev:server
 Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно и используют базу `fanera_test`). На чистом Docker e2e запускаются так:
 
 ```bash
-docker compose up -d --wait postgres
+docker compose up -d --wait postgres redis
 pnpm --filter server test:e2e
 ```
 
