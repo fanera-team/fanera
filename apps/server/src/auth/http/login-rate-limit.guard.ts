@@ -7,7 +7,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { RedisService } from '../infra/redis/redis.service.js';
+import { RedisService } from '../../infra/redis/redis.service.js';
 
 const MAX_ATTEMPTS = 5;
 const WINDOW_SECONDS = 60;

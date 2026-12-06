@@ -4,16 +4,13 @@ import type {
   Me,
   RegisterBody,
 } from '@fanera/contracts';
-import {
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client.js';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { PrismaService } from '../infra/prisma/prisma.service.js';
+import { toAuthUser } from '../users/users.mapper.js';
 import { UsersService } from '../users/users.service.js';
-import { AccessTokenService } from './access-token.service.js';
-import { PasswordService } from './password.service.js';
-import { RefreshSessionService } from './refresh-session.service.js';
+import { AccessTokenService } from './tokens/access-token.service.js';
+import { PasswordService } from './password/password.service.js';
+import { RefreshSessionService } from './sessions/refresh-session.service.js';
 
 type AuthResult = { body: AuthResponse; refreshToken: string };
 
@@ -28,36 +25,30 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly accessTokens: AccessTokenService,
     private readonly refreshSessions: RefreshSessionService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async register(input: RegisterBody): Promise<AuthResult> {
     const passwordHash = await this.passwords.hash(input.password);
-    let user: Me;
-    try {
-      user = await this.users.create({
-        email: input.email,
-        name: input.name,
-        passwordHash,
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException();
-      }
-      throw error;
-    }
-    return this.startSession(user);
+    const { user, refreshToken } = await this.prisma.$transaction(
+      async (tx) => {
+        const user = await this.users.create(
+          {
+            email: input.email,
+            name: input.name,
+            passwordHash,
+          },
+          tx,
+        );
+        const refreshToken = await this.refreshSessions.issue(user.id, tx);
+        return { user, refreshToken };
+      },
+    );
+    return { body: await this.accessResponse(user), refreshToken };
   }
 
   async login(input: LoginBody): Promise<AuthResult> {
-    const userId = await this.verifyPasswordForEmail(
-      input.email,
-      input.password,
-    );
-    if (userId === null) throw new UnauthorizedException();
-    const user = await this.users.findById(userId);
+    const user = await this.authenticate(input.email, input.password);
     if (user === null) throw new UnauthorizedException();
     return this.startSession(user);
   }
@@ -74,14 +65,10 @@ export class AuthService {
     return this.refreshSessions.revoke(refreshToken);
   }
 
-  hashPassword(password: string): Promise<string> {
-    return this.passwords.hash(password);
-  }
-
-  async verifyPasswordForEmail(
+  private async authenticate(
     email: string,
     password: string,
-  ): Promise<string | null> {
+  ): Promise<Me | null> {
     const user = await this.users.findForAuthenticationByEmail(email);
     if (user === null || user.passwordHash === null) {
       await this.passwords.verify(password, DUMMY_PASSWORD_HASH);
@@ -89,7 +76,7 @@ export class AuthService {
     }
 
     const matches = await this.passwords.verify(password, user.passwordHash);
-    return matches ? user.id : null;
+    return matches ? user.user : null;
   }
 
   private async startSession(user: Me): Promise<AuthResult> {
@@ -104,7 +91,7 @@ export class AuthService {
     return {
       accessToken: await this.accessTokens.issue(user.id),
       expiresIn: this.accessTokens.expiresIn,
-      user: { id: user.id, name: user.name, avatarUrl: user.avatarUrl },
+      user: toAuthUser(user),
     };
   }
 }

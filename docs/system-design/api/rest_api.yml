@@ -12,6 +12,7 @@ info:
     **Соглашения:**
     - Аутентификация: `Authorization: Bearer <access JWT, 15 мин>`; refresh-токен — в httpOnly cookie `rt`
       (`Path=/api/auth`: API живёт под префиксом `/api`, SameSite=Lax, Secure), ротация при каждом `/auth/refresh` (с вехи 3; до неё refresh без ротации — Р-60).
+      Все POST-запросы `/auth` требуют заголовок `Origin`, равный настроенному `WEB_ORIGIN`; иначе `403`.
     - Авторизация проверяется на каждом запросе: итоговая роль = max(роль в воркспейсе, роль на доске, роль по ссылке).
       Нет доступа к доске → `404` (не `403`), чтобы не раскрывать существование доски.
     - Пагинация курсорная: `?limit=20&cursor=<opaque>` → `{ items, nextCursor }`. Offset не используем:
@@ -70,6 +71,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -97,6 +99,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/refresh:
@@ -116,6 +119,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /auth/logout:
     post:
@@ -124,8 +128,11 @@ paths:
       description: |
         Веха 1: отзывает текущую refresh-сессию и очищает cookie.
         Веха 3 (Р-60): параметр ?all=true позволит отозвать все сессии; связанные WS-соединения будут отключены.
+      security:
+        - refreshCookie: []
       responses:
         '204': { description: 'OK' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /auth/oauth/{provider}:
     get:

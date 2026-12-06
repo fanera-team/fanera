@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { ApiModule } from '../src/app/api.module.js';
-import { AccessTokenService } from '../src/auth/access-token.service.js';
+import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { IdempotencyRepository } from '../src/common/idempotency/idempotency.repository.js';
 import { IdempotencyService } from '../src/common/idempotency/idempotency.service.js';
 import { configureApp } from '../src/configure-app.js';

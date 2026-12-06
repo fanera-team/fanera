@@ -1,16 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../infra/prisma/prisma.service.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { PrismaService } from '../../infra/prisma/prisma.service.js';
 
 @Injectable()
 export class RefreshSessionRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(data: {
-    userId: string;
-    tokenHash: Uint8Array<ArrayBuffer>;
-    expiresAt: Date;
-  }) {
-    return this.prisma.refreshSession.create({ data });
+  create(
+    tx: Prisma.TransactionClient | undefined,
+    data: {
+      userId: string;
+      tokenHash: Uint8Array<ArrayBuffer>;
+      expiresAt: Date;
+    },
+  ) {
+    return (tx ?? this.prisma).refreshSession.create({ data });
   }
 
   findByHash(tokenHash: Uint8Array<ArrayBuffer>) {

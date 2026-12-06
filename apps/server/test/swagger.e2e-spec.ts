@@ -10,8 +10,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { ApiModule } from '../src/app/api.module.js';
-import { AccessTokenService } from '../src/auth/access-token.service.js';
-import { Public } from '../src/auth/public.decorator.js';
+import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
+import { Public } from '../src/common/decorators/public.decorator.js';
 import { ApiErrors } from '../src/common/openapi/api-errors.decorator.js';
 import { IDEMPOTENCY_KEY_HEADER } from '../src/common/openapi/headers.js';
 import { configureApp } from '../src/configure-app.js';
@@ -117,8 +117,8 @@ describe('Swagger (e2e)', () => {
   };
 
   it.each([
-    ['post', '/api/auth/register', 201, 'Auth', [400, 409, 422]],
-    ['post', '/api/auth/login', 200, 'Auth', [400, 401, 422, 429]],
+    ['post', '/api/auth/register', 201, 'Auth', [400, 403, 409, 422]],
+    ['post', '/api/auth/login', 200, 'Auth', [400, 401, 403, 422, 429]],
     ['post', '/api/auth/refresh', 200, 'Auth', [401, 403]],
     ['get', '/api/me', 200, 'Me', [401]],
     ['get', '/api/workspaces', 200, 'Workspaces', [401]],
@@ -440,6 +440,8 @@ describe('Swagger (e2e)', () => {
       const req = method === 'post' ? http.post(path) : http.get(path);
       if (!path.startsWith('/api/auth/')) {
         req.set('Authorization', `Bearer ${accessToken}`);
+      } else {
+        req.set('Origin', 'http://localhost:5173');
       }
       if (body) req.send(body);
       const res = await req.expect(422);

@@ -1,5 +1,5 @@
-import { RefreshSessionRepository } from './refresh-session.repository.js';
-import { RefreshSessionService } from './refresh-session.service.js';
+import { RefreshSessionRepository } from '../../sessions/refresh-session.repository.js';
+import { RefreshSessionService } from '../../sessions/refresh-session.service.js';
 
 describe('RefreshSessionService', () => {
   const userId = '019ac6a0-75bd-7653-beda-6fb26985a970';
@@ -10,7 +10,10 @@ describe('RefreshSessionService', () => {
   const key = (hash: Uint8Array) => Buffer.from(hash).toString('hex');
   const repository = {
     create: vi.fn(
-      (data: { userId: string; tokenHash: Uint8Array; expiresAt: Date }) => {
+      (
+        _tx: unknown,
+        data: { userId: string; tokenHash: Uint8Array; expiresAt: Date },
+      ) => {
         records.set(key(data.tokenHash), {
           userId: data.userId,
           expiresAt: data.expiresAt,
@@ -40,7 +43,7 @@ describe('RefreshSessionService', () => {
     expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(second).not.toBe(first);
     expect(repository.create).toHaveBeenCalledTimes(2);
-    const saved = repository.create.mock.calls[0]?.[0];
+    const saved = repository.create.mock.calls[0]?.[1];
     expect(saved?.tokenHash).toHaveLength(32);
     expect(JSON.stringify(saved)).not.toContain(first);
     expect(saved?.expiresAt.getTime()).toBeGreaterThan(Date.now());
@@ -52,7 +55,7 @@ describe('RefreshSessionService', () => {
     expect(repository.findByHash).toHaveBeenCalledOnce();
     const token = await service.issue(userId);
     await expect(service.findUserId('x')).resolves.toBeNull();
-    const saved = repository.create.mock.calls[0]?.[0];
+    const saved = repository.create.mock.calls[0]?.[1];
     if (!saved) throw new Error('test session was not saved');
     const record = records.get(key(saved.tokenHash));
     if (!record) throw new Error('test session was not found');

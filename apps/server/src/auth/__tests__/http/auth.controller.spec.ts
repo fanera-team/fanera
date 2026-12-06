@@ -3,11 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { configureApp } from '../configure-app.js';
-import { RedisService } from '../infra/redis/redis.service.js';
-import { AuthController } from './auth.controller.js';
-import { AuthService } from './auth.service.js';
-import { LoginRateLimitGuard } from './login-rate-limit.guard.js';
+import { configureApp } from '../../../configure-app.js';
+import { RedisService } from '../../../infra/redis/redis.service.js';
+import { AuthController } from '../../http/auth.controller.js';
+import { AuthService } from '../../auth.service.js';
+import { LoginRateLimitGuard } from '../../http/login-rate-limit.guard.js';
+import { OriginGuard } from '../../http/origin.guard.js';
 
 describe('AuthController HTTP', () => {
   const origin = 'http://localhost:5173';
@@ -43,6 +44,7 @@ describe('AuthController HTTP', () => {
         },
         { provide: RedisService, useValue: redis },
         LoginRateLimitGuard,
+        OriginGuard,
       ],
     }).compile();
     app = moduleRef.createNestApplication<INestApplication<App>>();
@@ -68,6 +70,7 @@ describe('AuthController HTTP', () => {
 
     const response = await request(app.getHttpServer())
       .post('/api/auth/register')
+      .set('Origin', origin)
       .send({
         email: 'alice@fanera.local',
         name: 'Alice',
@@ -102,9 +105,31 @@ describe('AuthController HTTP', () => {
   it('отклоняет некорректные данные регистрации до создания пользователя', async () => {
     await request(app.getHttpServer())
       .post('/api/auth/register')
+      .set('Origin', origin)
       .send({ email: 'invalid', name: '', password: 'short' })
       .expect(422);
 
+    expect(auth.register).not.toHaveBeenCalled();
+  });
+
+  it('не создаёт пользователя при регистрации без Origin или с чужого Origin', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({
+        email: 'alice@fanera.local',
+        name: 'Alice',
+        password: 'password123',
+      })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .set('Origin', 'https://other.example')
+      .send({
+        email: 'alice@fanera.local',
+        name: 'Alice',
+        password: 'password123',
+      })
+      .expect(403);
     expect(auth.register).not.toHaveBeenCalled();
   });
 

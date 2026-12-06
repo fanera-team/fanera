@@ -7,6 +7,7 @@ import { ApiModule } from '../src/app/api.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
+import { RefreshSessionRepository } from '../src/auth/sessions/refresh-session.repository.js';
 
 const origin = 'http://localhost:5173';
 const emailDomain = '@auth.e2e.test';
@@ -46,6 +47,7 @@ describe('Auth (e2e)', () => {
     const email = `${randomUUID()}${emailDomain}`;
     const register = await request(app.getHttpServer())
       .post('/api/auth/register')
+      .set('Origin', origin)
       .send({ email, name: 'Alice', password })
       .expect(201);
 
@@ -72,6 +74,7 @@ describe('Auth (e2e)', () => {
 
     await request(app.getHttpServer())
       .post('/api/auth/register')
+      .set('Origin', origin)
       .send({ email: email.toUpperCase(), name: 'Other', password })
       .expect(409);
     await request(app.getHttpServer())
@@ -126,5 +129,34 @@ describe('Auth (e2e)', () => {
       .set('Origin', origin)
       .set('Cookie', originalCookie)
       .expect(200);
+  });
+
+  it('откатывает создание пользователя при сбое выдачи refresh-сессии', async () => {
+    const email = `${randomUUID()}${emailDomain}`;
+    const sessions = app.get(RefreshSessionRepository);
+    const create = vi
+      .spyOn(sessions, 'create')
+      .mockRejectedValueOnce(new Error('session storage failed'));
+    try {
+      await request(app.getHttpServer())
+        .post('/api/auth/register')
+        .set('Origin', origin)
+        .send({ email, name: 'Alice', password })
+        .expect(500);
+      await expect(
+        prisma.user.findUnique({ where: { email } }),
+      ).resolves.toBeNull();
+    } finally {
+      create.mockRestore();
+    }
+
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .set('Origin', origin)
+      .send({ email, name: 'Alice', password })
+      .expect(201);
+    await expect(
+      prisma.user.findUnique({ where: { email } }),
+    ).resolves.not.toBeNull();
   });
 });

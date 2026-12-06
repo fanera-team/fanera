@@ -4,16 +4,16 @@ import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { configureApp } from '../configure-app.js';
-import { MeController } from '../users/me.controller.js';
-import { UsersService } from '../users/users.service.js';
-import { AccessTokenGuard } from './access-token.guard.js';
-import { AccessTokenService } from './access-token.service.js';
+import { configureApp } from '../../../configure-app.js';
+import { MeController } from '../../../users/me.controller.js';
+import { UsersService } from '../../../users/users.service.js';
+import { AccessTokenGuard } from '../../tokens/access-token.guard.js';
+import { AccessTokenService } from '../../tokens/access-token.service.js';
 import {
   CurrentUser,
   type AuthenticatedUser,
-} from './current-user.decorator.js';
-import { Public } from './public.decorator.js';
+} from '../../current-user.decorator.js';
+import { Public } from '../../../common/decorators/public.decorator.js';
 
 @Controller('guard-test')
 class GuardTestController {

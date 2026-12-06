@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { RefreshSessionRepository } from './refresh-session.repository.js';
 
 export const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -13,9 +14,9 @@ function tokenHash(token: string): Uint8Array<ArrayBuffer> {
 export class RefreshSessionService {
   constructor(private readonly sessions: RefreshSessionRepository) {}
 
-  async issue(userId: string): Promise<string> {
+  async issue(userId: string, tx?: Prisma.TransactionClient): Promise<string> {
     const token = randomBytes(32).toString('base64url');
-    await this.sessions.create({
+    await this.sessions.create(tx, {
       userId,
       tokenHash: tokenHash(token),
       expiresAt: new Date(Date.now() + REFRESH_TTL_MS),

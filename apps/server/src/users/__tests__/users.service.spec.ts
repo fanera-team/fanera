@@ -1,13 +1,11 @@
 import { Test } from '@nestjs/testing';
-import { UsersRepository } from './users.repository.js';
-import { UsersService } from './users.service.js';
+import { ConflictException } from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/client.js';
+import { UsersRepository } from '../users.repository.js';
+import { UsersService } from '../users.service.js';
+import { userFixture as user } from './fixtures/user.fixture.js';
 
 describe('UsersService', () => {
-  const user = {
-    id: '019ac6a0-75bd-7653-beda-6fb26985a970',
-    email: 'alice@fanera.local',
-    name: 'Alice',
-  };
   const repository = {
     create: vi.fn(),
     findById: vi.fn(),
@@ -42,7 +40,7 @@ describe('UsersService', () => {
       ...user,
       avatarUrl: null,
     });
-    expect(repository.create).toHaveBeenCalledWith(input);
+    expect(repository.create).toHaveBeenCalledWith(undefined, input);
   });
 
   it('ищет по id и email без передачи хэша в публичный результат', async () => {
@@ -78,12 +76,17 @@ describe('UsersService', () => {
   it('отдаёт хэш только через отдельный метод для входа', async () => {
     repository.findForAuthenticationByEmail.mockResolvedValue({
       id: user.id,
+      email: user.email,
+      name: user.name,
       passwordHash: 'stored-hash',
     });
 
     await expect(
       service.findForAuthenticationByEmail(user.email),
-    ).resolves.toEqual({ id: user.id, passwordHash: 'stored-hash' });
+    ).resolves.toEqual({
+      user: { ...user, avatarUrl: null },
+      passwordHash: 'stored-hash',
+    });
     expect(repository.findForAuthenticationByEmail).toHaveBeenCalledWith(
       user.email,
     );
@@ -92,18 +95,100 @@ describe('UsersService', () => {
   it('различает отсутствие пароля и отсутствие пользователя при поиске для входа', async () => {
     repository.findForAuthenticationByEmail.mockResolvedValue({
       id: user.id,
+      email: user.email,
+      name: user.name,
       passwordHash: null,
     });
 
     await expect(
       service.findForAuthenticationByEmail(user.email),
     ).resolves.toEqual({
-      id: user.id,
+      user: { ...user, avatarUrl: null },
       passwordHash: null,
     });
     repository.findForAuthenticationByEmail.mockResolvedValue(null);
     await expect(
       service.findForAuthenticationByEmail('unknown@fanera.local'),
     ).resolves.toBeNull();
+  });
+
+  it('превращает только конфликт уникальности email в 409', async () => {
+    const duplicateEmail = new Prisma.PrismaClientKnownRequestError(
+      'duplicate email',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { target: ['email'] },
+      },
+    );
+    repository.create.mockRejectedValueOnce(duplicateEmail);
+    await expect(
+      service.create({
+        email: user.email,
+        name: user.name,
+        passwordHash: 'hash',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const adapterDuplicateEmail = new Prisma.PrismaClientKnownRequestError(
+      'duplicate email from adapter-pg',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: {
+          modelName: 'User',
+          driverAdapterError: {
+            cause: { constraint: { index: 'users_email_key' } },
+          },
+        },
+      },
+    );
+    repository.create.mockRejectedValueOnce(adapterDuplicateEmail);
+    await expect(
+      service.create({
+        email: user.email,
+        name: user.name,
+        passwordHash: 'hash',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const otherConstraint = new Prisma.PrismaClientKnownRequestError(
+      'duplicate id',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { target: ['id'] },
+      },
+    );
+    repository.create.mockRejectedValueOnce(otherConstraint);
+    await expect(
+      service.create({
+        email: user.email,
+        name: user.name,
+        passwordHash: 'hash',
+      }),
+    ).rejects.toBe(otherConstraint);
+
+    const otherAdapterConstraint = new Prisma.PrismaClientKnownRequestError(
+      'duplicate session token',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: {
+          modelName: 'User',
+          driverAdapterError: {
+            cause: { constraint: { index: 'other_unique_key' } },
+          },
+        },
+      },
+    );
+    repository.create.mockRejectedValueOnce(otherAdapterConstraint);
+    await expect(
+      service.create({
+        email: user.email,
+        name: user.name,
+        passwordHash: 'hash',
+      }),
+    ).rejects.toBe(otherAdapterConstraint);
   });
 });

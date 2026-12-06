@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AccessTokenService } from './access-token.service.js';
-import { IS_PUBLIC } from './public.decorator.js';
+import { IS_PUBLIC } from '../../common/decorators/public.decorator.js';
 
 @Injectable()
 export class AccessTokenGuard implements CanActivate {

@@ -2,7 +2,7 @@ import { uuidSchema } from '@fanera/contracts';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { errors, jwtVerify, SignJWT } from 'jose';
-import type { Env } from '../config/env.schema.js';
+import type { Env } from '../../config/env.schema.js';
 
 @Injectable()
 export class AccessTokenService {
@@ -38,8 +38,8 @@ export class AccessTokenService {
         algorithms: ['HS256'],
         requiredClaims: ['sub', 'exp'],
       });
-      const subject = uuidSchema.safeParse(payload.sub);
-      return subject.success ? subject.data : null;
+      const { success, data } = uuidSchema.safeParse(payload.sub);
+      return success ? data : null;
     } catch (error) {
       if (error instanceof errors.JOSEError) return null;
       throw error;
