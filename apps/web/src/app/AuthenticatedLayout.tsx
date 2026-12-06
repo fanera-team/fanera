@@ -1,22 +1,19 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Outlet } from 'react-router'
-import { Header } from '@/widgets/header'
+import { isDesktopViewport } from '@/shared/lib/viewport'
+import { Header, type HeaderUser } from '@/widgets/header'
 import { Sidebar } from '@/widgets/sidebar'
 
-export function PublicLayout() {
-  return (
-    <main className="bg-background text-foreground min-h-screen">
-      <Outlet />
-    </main>
-  )
+interface AuthenticatedLayoutProps {
+  user: HeaderUser
+  onSignOut?: () => void
+  children: ReactNode
 }
 
-export function PrivateLayout() {
+export function AuthenticatedLayout({ user, onSignOut, children }: AuthenticatedLayoutProps) {
   const { t } = useTranslation('ui')
-  const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
-  const [sidebarOpen, setSidebarOpen] = useState(desktop)
-  const [sidebarPinned, setSidebarPinned] = useState(desktop)
+  const [sidebarOpen, setSidebarOpen] = useState(isDesktopViewport)
+  const [sidebarPinned, setSidebarPinned] = useState(isDesktopViewport)
   const sidebarOverlay = sidebarOpen && !sidebarPinned
 
   return (
@@ -40,11 +37,10 @@ export function PrivateLayout() {
         <Header
           sidebarOpen={sidebarOpen}
           onOpenSidebar={() => setSidebarOpen(true)}
-          user={{ name: 'Demo User', email: 'demo@example.com' }}
+          user={user}
+          onSignOut={onSignOut}
         />
-        <main className="min-w-0 flex-1">
-          <Outlet />
-        </main>
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
   )
