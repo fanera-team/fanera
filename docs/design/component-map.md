@@ -100,6 +100,7 @@
 | `entities/element` | Модель элемента, фабрика, стор и рендереры `ElementRenderer` и `ShapeElementRenderer` | [entities/element](../../apps/web/src/entities/element/index.ts) |
 | `features/board-canvas` | Сцена Konva (`Stage` и `Layer`), камера в слое, обработка указателя | [features/board-canvas](../../apps/web/src/features/board-canvas/index.ts) |
 | `features/create-shape` | Создание фигуры кликом по холсту, в мировых координатах | [features/create-shape](../../apps/web/src/features/create-shape/index.ts) |
+| `widgets/board` | Поверхность доски: холст и контролы поверх него, выбор инструмента и цвета, зум кнопками | [widgets/board](../../apps/web/src/widgets/board/index.ts) |
 
 Готово: камера (зум колесом и кнопками, панорама, границы 0,1–5), прямоугольник и эллипс на сцене, создание фигуры кликом.
 
@@ -107,7 +108,7 @@
 
 Не готово: стикер, текст, стрелка, `diamond`/`triangle`, курсоры участников, содержимое доски в `Y.Doc` — прототип держит элементы в Zustand-сторе, а по [frontend.md §1](../system-design/frontend.md#1-где-живёт-состояние) содержимое доски живёт только в `Y.Doc`.
 
-Подключено пока только в [ui-playground](../../apps/web/src/widgets/ui-playground/ui/ui-playground.tsx); страница доски холст не подключает.
+Холст подключён на [странице доски](../../apps/web/src/pages/board/ui/BoardPage.tsx) через виджет [widgets/board](../../apps/web/src/widgets/board/index.ts); в [ui-playground](../../apps/web/src/widgets/ui-playground/ui/ui-playground.tsx) остались превью общих компонентов и контролов доски без холста.
 
 ### Граница реализации issue #26
 

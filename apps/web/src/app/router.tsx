@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { AuthGuard, GuestGuard } from '@/features/auth'
+import { BoardPage } from '@/pages/board'
 import { BoardsPage } from '@/pages/boards'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
@@ -19,7 +20,10 @@ export const router = createBrowserRouter([
     children: [
       {
         element: <AuthenticatedRoute />,
-        children: [{ path: routes.boards, element: <BoardsPage /> }],
+        children: [
+          { path: routes.boards, element: <BoardsPage /> },
+          { path: routes.board, element: <BoardPage /> },
+        ],
       },
     ],
   },
