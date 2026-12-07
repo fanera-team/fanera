@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { Mock } from 'vitest';
+import { userFixture } from '../../__tests__/fixtures/user.fixture.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { UsersService } from '../../users/users.service.js';
 import { AuthService } from '../auth.service.js';
@@ -8,9 +9,7 @@ import { RefreshSessionService } from '../sessions/refresh-session.service.js';
 import { AccessTokenService } from '../tokens/access-token.service.js';
 
 export const authUser = {
-  id: '019ac6a0-75bd-7653-beda-6fb26985a970',
-  email: 'alice@fanera.local',
-  name: 'Alice',
+  ...userFixture,
   avatarUrl: null,
 };
 

@@ -12,7 +12,7 @@ import { AccessTokenService } from '../../tokens/access-token.service.js';
 import {
   CurrentUser,
   type AuthenticatedUser,
-} from '../../current-user.decorator.js';
+} from '../../../common/decorators/current-user.decorator.js';
 import { Public } from '../../../common/decorators/public.decorator.js';
 
 @Controller('guard-test')

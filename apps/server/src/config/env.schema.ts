@@ -13,6 +13,12 @@ export const envSchema = z.object({
     .default('http://localhost:5173')
     .transform((value) => new URL(value).origin),
 
+  // Origin самого API для запросов из встроенного Swagger UI.
+  API_ORIGIN: z
+    .url({ protocol: /^https?$/ })
+    .default('http://localhost:3001')
+    .transform((value) => new URL(value).origin),
+
   // Число доверенных proxy-хопов до API: локально 0, за nginx обычно 1.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
 

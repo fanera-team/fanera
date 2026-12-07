@@ -12,6 +12,7 @@ import { OriginGuard } from '../../http/origin.guard.js';
 
 describe('AuthController HTTP', () => {
   const origin = 'http://localhost:5173';
+  const apiOrigin = 'http://localhost:3001';
   const authResponse = {
     accessToken: 'signed-access-token',
     expiresIn: 900,
@@ -39,7 +40,10 @@ describe('AuthController HTTP', () => {
         {
           provide: ConfigService,
           useValue: {
-            get: (name: string) => (name === 'TRUST_PROXY_HOPS' ? 1 : origin),
+            get: (name: string) => {
+              if (name === 'TRUST_PROXY_HOPS') return 1;
+              return name === 'API_ORIGIN' ? apiOrigin : origin;
+            },
           },
         },
         { provide: RedisService, useValue: redis },
@@ -130,6 +134,42 @@ describe('AuthController HTTP', () => {
         password: 'password123',
       })
       .expect(403);
+    expect(auth.register).not.toHaveBeenCalled();
+  });
+
+  it('разрешает регистрацию из Swagger UI на настроенном API origin', async () => {
+    auth.register.mockResolvedValue({
+      body: authResponse,
+      refreshToken: 'random-refresh-token',
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .set('Origin', apiOrigin)
+      .send({
+        email: 'alice@fanera.local',
+        name: 'Alice',
+        password: 'password123',
+      })
+      .expect(201);
+
+    expect(auth.register).toHaveBeenCalledOnce();
+  });
+
+  it('не принимает подменённый Host и proxy-заголовки вместо разрешённого Origin', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .set('Origin', 'https://other.example')
+      .set('Host', 'other.example')
+      .set('X-Forwarded-Host', 'other.example')
+      .set('X-Forwarded-Proto', 'https')
+      .send({
+        email: 'alice@fanera.local',
+        name: 'Alice',
+        password: 'password123',
+      })
+      .expect(403);
+
     expect(auth.register).not.toHaveBeenCalled();
   });
 

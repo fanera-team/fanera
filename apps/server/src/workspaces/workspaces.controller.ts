@@ -16,7 +16,7 @@ import {
 import {
   CurrentUser,
   type AuthenticatedUser,
-} from '../auth/current-user.decorator.js';
+} from '../common/decorators/current-user.decorator.js';
 import { parseIdempotencyKey } from '../common/idempotency/idempotency-key.js';
 import { ApiAccessTokenAuth } from '../common/openapi/api-access-token-auth.decorator.js';
 import { ApiErrors } from '../common/openapi/api-errors.decorator.js';

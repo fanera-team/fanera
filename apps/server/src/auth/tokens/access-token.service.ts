@@ -38,8 +38,8 @@ export class AccessTokenService {
         algorithms: ['HS256'],
         requiredClaims: ['sub', 'exp'],
       });
-      const { success, data } = uuidSchema.safeParse(payload.sub);
-      return success ? data : null;
+      const { success, data: userId } = uuidSchema.safeParse(payload.sub);
+      return success ? userId : null;
     } catch (error) {
       if (error instanceof errors.JOSEError) return null;
       throw error;

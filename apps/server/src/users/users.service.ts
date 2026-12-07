@@ -1,45 +1,11 @@
 import type { Me } from '@fanera/contracts';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
+import { isUniqueViolation } from '../infra/prisma/is-unique-violation.js';
 import { toMe } from './users.mapper.js';
 import { UsersRepository } from './users.repository.js';
 
 type CreateUser = { email: string; name: string; passwordHash: string };
-
-function isDuplicateEmail(error: unknown): boolean {
-  if (
-    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-    error.code !== 'P2002'
-  ) {
-    return false;
-  }
-  const target = error.meta?.target;
-  if (Array.isArray(target)) {
-    return target.length === 1 && target[0] === 'email';
-  }
-
-  // Prisma 7 с @prisma/adapter-pg кладёт имя ограничения в ошибку адаптера.
-  const adapterError = error.meta?.driverAdapterError;
-  if (
-    typeof adapterError !== 'object' ||
-    adapterError === null ||
-    !('cause' in adapterError)
-  ) {
-    return false;
-  }
-  const cause = adapterError.cause;
-  if (typeof cause !== 'object' || cause === null || !('constraint' in cause)) {
-    return false;
-  }
-  const constraint = cause.constraint;
-  return (
-    error.meta?.modelName === 'User' &&
-    typeof constraint === 'object' &&
-    constraint !== null &&
-    'index' in constraint &&
-    constraint.index === 'users_email_key'
-  );
-}
 
 @Injectable()
 export class UsersService {
@@ -49,7 +15,15 @@ export class UsersService {
     try {
       return toMe(await this.users.create(tx, data));
     } catch (error) {
-      if (isDuplicateEmail(error)) throw new ConflictException();
+      if (
+        isUniqueViolation(error, {
+          modelName: 'User',
+          fields: ['email'],
+          index: 'users_email_key',
+        })
+      ) {
+        throw new ConflictException();
+      }
       throw error;
     }
   }

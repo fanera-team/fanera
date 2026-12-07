@@ -3,7 +3,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { UsersRepository } from '../users.repository.js';
 import { UsersService } from '../users.service.js';
-import { userFixture as user } from './fixtures/user.fixture.js';
+import { userFixture as user } from '../../__tests__/fixtures/user.fixture.js';
 
 describe('UsersService', () => {
   const repository = {
@@ -190,5 +190,22 @@ describe('UsersService', () => {
         passwordHash: 'hash',
       }),
     ).rejects.toBe(otherAdapterConstraint);
+
+    const otherModel = new Prisma.PrismaClientKnownRequestError(
+      'duplicate email on another model',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { modelName: 'Workspace', target: ['email'] },
+      },
+    );
+    repository.create.mockRejectedValueOnce(otherModel);
+    await expect(
+      service.create({
+        email: user.email,
+        name: user.name,
+        passwordHash: 'hash',
+      }),
+    ).rejects.toBe(otherModel);
   });
 });

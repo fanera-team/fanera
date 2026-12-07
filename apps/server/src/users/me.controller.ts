@@ -5,7 +5,7 @@ import { ApiAccessTokenAuth } from '../common/openapi/api-access-token-auth.deco
 import {
   CurrentUser,
   type AuthenticatedUser,
-} from '../auth/current-user.decorator.js';
+} from '../common/decorators/current-user.decorator.js';
 import { UsersService } from './users.service.js';
 
 @ApiAccessTokenAuth()
