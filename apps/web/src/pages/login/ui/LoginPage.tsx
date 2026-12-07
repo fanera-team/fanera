@@ -1,6 +1,5 @@
-import { useTranslation } from 'react-i18next'
+import { LoginForm } from '@/features/auth'
 
 export function LoginPage() {
-  const { t } = useTranslation('ui')
-  return <h1>{t('auth.loginPlaceholder')}</h1>
+  return <LoginForm />
 }

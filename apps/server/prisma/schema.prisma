@@ -13,6 +13,15 @@ datasource db {
   schemas  = ["core"]
 }
 
+enum Role {
+  owner
+  editor
+  viewer
+
+  @@map("role")
+  @@schema("core")
+}
+
 // Минимальная таблица пользователей. Остальные поля из core.dbml
 // (password_hash, avatar_key, locale и т.д.) добавит задача про регистрацию
 model User {
@@ -21,6 +30,60 @@ model User {
   name      String   @db.VarChar(100)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
+  ownedWorkspaces         Workspace[]       @relation("WorkspaceOwner")
+  workspaceMemberships    WorkspaceMember[] @relation("WorkspaceMemberUser")
+  invitedWorkspaceMembers WorkspaceMember[] @relation("WorkspaceMemberInviter")
+  idempotencyKeys         IdempotencyKey[]
+
   @@map("users")
+  @@schema("core")
+}
+
+model Workspace {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  name      String    @db.VarChar(100)
+  ownerId   String    @map("owner_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+
+  owner   User              @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  members WorkspaceMember[]
+
+  @@map("workspaces")
+  @@schema("core")
+}
+
+model WorkspaceMember {
+  workspaceId String   @map("workspace_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  role        Role
+  invitedBy   String?  @map("invited_by") @db.Uuid
+  joinedAt    DateTime @default(now()) @map("joined_at") @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+  user      User      @relation("WorkspaceMemberUser", fields: [userId], references: [id])
+  inviter   User?     @relation("WorkspaceMemberInviter", fields: [invitedBy], references: [id])
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+  @@schema("core")
+}
+
+model IdempotencyKey {
+  userId         String   @map("user_id") @db.Uuid
+  key            String   @db.Uuid
+  operation      String   @db.VarChar(50)
+  requestHash    Bytes    @map("request_hash")
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
   @@schema("core")
 }

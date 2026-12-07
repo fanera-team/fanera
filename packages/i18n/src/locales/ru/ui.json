@@ -8,8 +8,13 @@
     "loading": "Загрузка…",
     "sessionCheckFailed": "Не удалось проверить сессию.",
     "retry": "Повторить",
-    "loginPlaceholder": "Вход – форма появится в следующем PR",
-    "registerPlaceholder": "Регистрация – форма появится в следующем PR",
+    "loginTitle": "Вход",
+    "registerTitle": "Регистрация",
+    "email": "Email",
+    "password": "Пароль",
+    "name": "Имя",
+    "signIn": "Войти",
+    "signUp": "Зарегистрироваться",
     "boardsPlaceholder": "Доски"
   },
   "language": {
@@ -34,6 +39,11 @@
     "profile": "Профиль",
     "settings": "Настройки",
     "signOut": "Выйти"
+  },
+  "roles": {
+    "owner": "Владелец",
+    "editor": "Редактор",
+    "viewer": "Зритель"
   },
   "showcase": {
     "title": "Проверка компонентов",
@@ -104,6 +114,22 @@
       "zoom": "Масштаб",
       "apply": "Применить",
       "boardSettings": "Настройки доски"
+    },
+    "workspaceRow": {
+      "baseName": "Команда Fanera",
+      "baseMeta": "3 доски · 5 участников",
+      "editorName": "Учебный проект",
+      "editorMeta": "2 доски · 4 участника",
+      "viewerName": "Личные заметки",
+      "viewerMeta": "1 доска · 2 участника"
+    },
+    "boardRow": {
+      "baseTitle": "План релиза",
+      "baseMeta": "Обновлена сегодня",
+      "basePeople": "2 сейчас",
+      "alternateTitle": "Сценарии онбординга",
+      "alternateMeta": "Обновлена вчера",
+      "alternatePeople": "Нет участников"
     }
   },
   "theme": {

@@ -1,0 +1,395 @@
+import { workspaceSchema } from '@fanera/contracts';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { NextFunction, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { ApiModule } from '../src/app/api.module.js';
+import { IdempotencyRepository } from '../src/common/idempotency/idempotency.repository.js';
+import { IdempotencyService } from '../src/common/idempotency/idempotency.service.js';
+import { configureApp } from '../src/configure-app.js';
+import { Prisma } from '../src/generated/prisma/client.js';
+import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { RedisService } from '../src/infra/redis/redis.service.js';
+import { WorkspacesRepository } from '../src/workspaces/workspaces.repository.js';
+import { WorkspacesService } from '../src/workspaces/workspaces.service.js';
+
+// Настоящий Postgres: проверяем транзакцию, FK и конкурентную идемпотентность.
+const redis = { ping: vi.fn<() => Promise<void>>() };
+const EMAIL_DOMAIN = '@workspaces.e2e.test';
+const sessions = new Map<string, string>();
+
+class FailingRepository extends WorkspacesRepository {
+  override async create(
+    tx: Prisma.TransactionClient,
+    params: { name: string; ownerId: string },
+  ): Promise<never> {
+    await tx.workspace.create({
+      data: { name: params.name, ownerId: params.ownerId },
+    });
+    throw new Error('boom');
+  }
+}
+
+describe('Workspaces (e2e)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let service: WorkspacesService;
+
+  beforeAll(async () => {
+    redis.ping.mockResolvedValue(undefined);
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [ApiModule],
+    })
+      .overrideProvider(RedisService)
+      .useValue(redis)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    // До #34 подменяем только источник сессии: guard и Postgres остаются настоящими.
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      const userId = sessions.get(req.get('authorization') ?? '');
+      if (userId) Object.assign(req, { user: { id: userId } });
+      next();
+    });
+    configureApp(app);
+    await app.init();
+    prisma = app.get(PrismaService);
+    service = app.get(WorkspacesService);
+  });
+
+  afterEach(async () => {
+    sessions.clear();
+    // Порядок важен из-за FK: ключи → членства → воркспейсы → пользователи.
+    await prisma.idempotencyKey.deleteMany({
+      where: { user: { email: { endsWith: EMAIL_DOMAIN } } },
+    });
+    await prisma.workspaceMember.deleteMany({
+      where: {
+        OR: [
+          { user: { email: { endsWith: EMAIL_DOMAIN } } },
+          { workspace: { owner: { email: { endsWith: EMAIL_DOMAIN } } } },
+        ],
+      },
+    });
+    await prisma.workspace.deleteMany({
+      where: { owner: { email: { endsWith: EMAIL_DOMAIN } } },
+    });
+    await prisma.user.deleteMany({
+      where: { email: { endsWith: EMAIL_DOMAIN } },
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  async function createUser(name = 'User') {
+    const user = await prisma.user.create({
+      data: { email: `${randomUUID()}${EMAIL_DOMAIN}`, name },
+    });
+    const authorization = `Bearer ${randomUUID()}`;
+    sessions.set(authorization, user.id);
+    return { ...user, authorization };
+  }
+
+  it('создаёт воркспейс и членство owner в одной транзакции', async () => {
+    const user = await createUser();
+
+    const workspace = await service.create(user.id, { name: 'Команда' });
+
+    expect(workspaceSchema.safeParse(workspace).success).toBe(true);
+    expect(workspace).toMatchObject({
+      name: 'Команда',
+      myRole: 'owner',
+    });
+
+    const stored = await prisma.workspace.findUnique({
+      where: { id: workspace.id },
+      include: { members: true },
+    });
+    expect(stored?.ownerId).toBe(user.id);
+    expect(stored?.members).toEqual([
+      expect.objectContaining({ userId: user.id, role: 'owner' }),
+    ]);
+  });
+
+  it('возвращает только воркспейсы, где пользователь участник', async () => {
+    const a = await createUser('A');
+    const b = await createUser('B');
+    const c = await createUser('C');
+
+    const aWorkspace = await service.create(a.id, { name: 'A' });
+    const bWorkspace = await service.create(b.id, { name: 'B' });
+
+    expect((await service.list(a.id)).items.map((item) => item.id)).toEqual([
+      aWorkspace.id,
+    ]);
+    expect((await service.list(b.id)).items.map((item) => item.id)).toEqual([
+      bWorkspace.id,
+    ]);
+    expect(await service.list(c.id)).toEqual({ items: [] });
+  });
+
+  it('берёт myRole из членства пользователя', async () => {
+    const owner = await createUser('Owner');
+    const viewer = await createUser('Viewer');
+    const workspace = await service.create(owner.id, { name: 'Shared' });
+
+    await prisma.workspaceMember.create({
+      data: { workspaceId: workspace.id, userId: viewer.id, role: 'viewer' },
+    });
+
+    const list = await service.list(viewer.id);
+
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({
+      id: workspace.id,
+      myRole: 'viewer',
+    });
+  });
+
+  it('сортирует список по createdAt по убыванию', async () => {
+    const user = await createUser();
+    const older = await service.create(user.id, { name: 'Старый' });
+    const newer = await service.create(user.id, { name: 'Новый' });
+
+    await prisma.workspace.update({
+      where: { id: older.id },
+      data: { createdAt: new Date('2020-01-01T00:00:00.000Z') },
+    });
+
+    const list = await service.list(user.id);
+
+    expect(list.items.map((item) => item.id)).toEqual([newer.id, older.id]);
+  });
+
+  it('при равном createdAt сортирует по id по убыванию', async () => {
+    const user = await createUser();
+    const first = await service.create(user.id, { name: 'Первый' });
+    const second = await service.create(user.id, { name: 'Второй' });
+
+    await prisma.workspace.updateMany({
+      where: { id: { in: [first.id, second.id] } },
+      data: { createdAt: new Date('2021-01-01T00:00:00.000Z') },
+    });
+
+    const list = await service.list(user.id);
+    const expected = [first.id, second.id].sort().reverse();
+
+    expect(list.items.map((item) => item.id)).toEqual(expected);
+  });
+
+  it('не показывает soft-deleted воркспейс', async () => {
+    const user = await createUser();
+    const workspace = await service.create(user.id, { name: 'Удалённый' });
+
+    await prisma.workspace.update({
+      where: { id: workspace.id },
+      data: { deletedAt: new Date() },
+    });
+
+    expect(await service.list(user.id)).toEqual({ items: [] });
+  });
+
+  it('не даёт создать два членства одной пары', async () => {
+    const user = await createUser();
+    const workspace = await service.create(user.id, { name: 'Команда' });
+
+    await expect(
+      prisma.workspaceMember.create({
+        data: {
+          workspaceId: workspace.id,
+          userId: user.id,
+          role: 'viewer',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('откатывает транзакцию при ошибке и разрешает повтор с тем же ключом', async () => {
+    const user = await createUser();
+    const key = randomUUID();
+    const failing = new WorkspacesService(
+      new FailingRepository(prisma),
+      new IdempotencyService(prisma, new IdempotencyRepository()),
+    );
+
+    await expect(
+      failing.create(user.id, { name: 'Broken' }, key),
+    ).rejects.toThrow('boom');
+
+    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
+      0,
+    );
+    expect(
+      await prisma.workspaceMember.count({ where: { userId: user.id } }),
+    ).toBe(0);
+    expect(
+      await prisma.idempotencyKey.count({ where: { userId: user.id } }),
+    ).toBe(0);
+
+    // Ключ откатился вместе с транзакцией: повтор не видит «занятый» ключ
+    // и создаёт воркспейс заново.
+    const created = await service.create(user.id, { name: 'Broken' }, key);
+
+    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
+      1,
+    );
+    expect(
+      await prisma.workspaceMember.count({ where: { userId: user.id } }),
+    ).toBe(1);
+
+    // Следующий повтор того же запроса возвращает сохранённый ответ.
+    const replay = await service.create(user.id, { name: 'Broken' }, key);
+
+    expect(replay).toEqual(created);
+    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
+      1,
+    );
+    expect(
+      await prisma.idempotencyKey.count({ where: { userId: user.id } }),
+    ).toBe(1);
+  });
+
+  it('без ключа создаёт два разных воркспейса', async () => {
+    const user = await createUser();
+
+    const first = await service.create(user.id, { name: 'Первый' });
+    const second = await service.create(user.id, { name: 'Второй' });
+
+    expect(second.id).not.toBe(first.id);
+    expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
+      2,
+    );
+  });
+
+  describe('HTTP', () => {
+    function postWorkspace(authorization: string, body: object, key?: string) {
+      const http = request(app.getHttpServer())
+        .post('/api/workspaces')
+        .set('Authorization', authorization);
+
+      if (key) http.set('Idempotency-Key', key);
+
+      return http.send(body);
+    }
+
+    it('создаёт воркспейс и возвращает его в списке', async () => {
+      const user = await createUser();
+
+      const created = await postWorkspace(user.authorization, {
+        name: '  Fanera  ',
+      }).expect(201);
+
+      expect(created.body).toMatchObject({
+        name: 'Fanera',
+        myRole: 'owner',
+      });
+
+      const list = await request(app.getHttpServer())
+        .get('/api/workspaces')
+        .set('Authorization', user.authorization)
+        .expect(200);
+
+      expect(list.body).toEqual({ items: [created.body] });
+    });
+
+    it('без сессии возвращает 401', async () => {
+      await request(app.getHttpServer()).get('/api/workspaces').expect(401);
+      await request(app.getHttpServer())
+        .post('/api/workspaces')
+        .set('Authorization', 'Bearer invalid')
+        .send({ name: 'Fanera' })
+        .expect(401);
+    });
+
+    it('отклоняет невалидное тело запроса', async () => {
+      const user = await createUser();
+
+      const blank = await postWorkspace(user.authorization, {
+        name: '   ',
+      }).expect(422);
+      expect(blank.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+      const extra = await postWorkspace(user.authorization, {
+        name: 'Fanera',
+        ownerId: randomUUID(),
+      }).expect(422);
+      expect(extra.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+    });
+
+    it('отклоняет Idempotency-Key, который не является UUID', async () => {
+      const user = await createUser();
+
+      const response = await postWorkspace(
+        user.authorization,
+        { name: 'Fanera' },
+        'not-a-uuid',
+      ).expect(422);
+
+      expect(response.body).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        errors: [{ field: 'Idempotency-Key' }],
+      });
+    });
+
+    it('повтор с тем же ключом возвращает тот же ответ', async () => {
+      const user = await createUser();
+      const key = randomUUID();
+
+      const first = await postWorkspace(
+        user.authorization,
+        { name: 'Fanera' },
+        key,
+      ).expect(201);
+      const second = await postWorkspace(
+        user.authorization,
+        { name: 'Fanera' },
+        key,
+      ).expect(201);
+
+      expect(second.body).toEqual(first.body);
+      expect(
+        await prisma.workspace.count({ where: { ownerId: user.id } }),
+      ).toBe(1);
+    });
+
+    it('тот же ключ с другим телом возвращает 422', async () => {
+      const user = await createUser();
+      const key = randomUUID();
+
+      await postWorkspace(user.authorization, { name: 'Первое' }, key).expect(
+        201,
+      );
+      const response = await postWorkspace(
+        user.authorization,
+        { name: 'Второе' },
+        key,
+      ).expect(422);
+
+      expect(response.body).toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+    });
+
+    it('параллельные запросы с одним ключом создают один воркспейс', async () => {
+      const user = await createUser();
+      const key = randomUUID();
+
+      const [first, second] = await Promise.all([
+        postWorkspace(user.authorization, { name: 'Параллельно' }, key).expect(
+          201,
+        ),
+        postWorkspace(user.authorization, { name: 'Параллельно' }, key).expect(
+          201,
+        ),
+      ]);
+
+      expect(second.body).toEqual(first.body);
+      expect(
+        await prisma.workspace.count({ where: { ownerId: user.id } }),
+      ).toBe(1);
+    });
+  });
+});

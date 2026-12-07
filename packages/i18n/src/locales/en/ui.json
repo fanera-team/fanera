@@ -8,8 +8,13 @@
     "loading": "Loading…",
     "sessionCheckFailed": "Could not check your session.",
     "retry": "Retry",
-    "loginPlaceholder": "Sign in – the form will be added in the next PR",
-    "registerPlaceholder": "Sign up – the form will be added in the next PR",
+    "loginTitle": "Sign in",
+    "registerTitle": "Registration",
+    "email": "Email",
+    "password": "Password",
+    "name": "Name",
+    "signIn": "Sign in",
+    "signUp": "Sign up",
     "boardsPlaceholder": "Boards"
   },
   "language": {
@@ -34,6 +39,11 @@
     "profile": "Profile",
     "settings": "Settings",
     "signOut": "Sign out"
+  },
+  "roles": {
+    "owner": "Owner",
+    "editor": "Editor",
+    "viewer": "Viewer"
   },
   "showcase": {
     "title": "Component preview",
@@ -104,6 +114,22 @@
       "zoom": "Zoom",
       "apply": "Apply",
       "boardSettings": "Board settings"
+    },
+    "workspaceRow": {
+      "baseName": "Fanera team",
+      "baseMeta": "3 boards · 5 members",
+      "editorName": "Learning project",
+      "editorMeta": "2 boards · 4 members",
+      "viewerName": "Personal notes",
+      "viewerMeta": "1 board · 2 members"
+    },
+    "boardRow": {
+      "baseTitle": "Release plan",
+      "baseMeta": "Updated today",
+      "basePeople": "2 online",
+      "alternateTitle": "Onboarding scenarios",
+      "alternateMeta": "Updated yesterday",
+      "alternatePeople": "No participants"
     }
   },
   "theme": {

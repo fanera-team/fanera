@@ -1,19 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { authQueryKey } from '@/features/auth'
+import { clearAccessToken, getAccessToken } from '@/shared/api'
+import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { i18n } from '@/shared/lib/i18n'
 import App from './App'
-
-// Мокаем useAuthQuery, чтобы AuthGuard всегда считал пользователя авторизованным
-vi.mock('@/features/auth/model/auth-query', () => ({
-  authQueryKey: ['auth'],
-  useAuthQuery: () => ({
-    data: { id: 'u1' },
-    isPending: false,
-    isLoading: false,
-  }),
-}))
+import { router } from './router'
 
 function renderApp() {
   const queryClient = new QueryClient({
@@ -24,20 +18,29 @@ function renderApp() {
     },
   })
 
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <App />
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 beforeEach(async () => {
-  window.history.replaceState({}, '', '/boards')
+  await router.navigate('/boards')
   await i18n.changeLanguage('en')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string) => {
+      if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+      throw new Error(`Unexpected request: ${path}`)
+    }),
+  )
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  clearAccessToken()
 })
 
 describe('App layout', () => {
@@ -82,5 +85,65 @@ describe('App layout', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Close sidebar' })[0])
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+  })
+
+  it('выходит через меню и скрывает оболочку на страницах входа и регистрации', async () => {
+    const fetchMock = vi.fn(async (path: string) => {
+      if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+      if (path === '/api/auth/logout') return new Response(null, { status: 204 })
+      throw new Error(`Unexpected request: ${path}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    const queryClient = renderApp()
+
+    await user.click(await screen.findByRole('button', { name: 'User menu' }))
+    expect(await screen.findByText(mockAuthResponse.user.name)).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([path]) => path === '/api/auth/refresh')).toHaveLength(1)
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
+    await waitFor(() => expect(queryClient.getQueryData(authQueryKey)).toBeNull())
+    expect(getAccessToken()).toBeNull()
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Sign up' }))
+    expect(await screen.findByRole('heading', { name: 'Registration' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/register')
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('показывает ошибку выхода и оставляет пользователя на досках', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+        if (path === '/api/auth/logout') return new Response(null, { status: 503 })
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
+    const user = userEvent.setup()
+    const queryClient = renderApp()
+
+    const menuTrigger = await screen.findByRole('button', { name: 'User menu' })
+    menuTrigger.focus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+
+    expect(
+      await screen.findByText('Could not end the session on the server. Check your connection.'),
+    ).toBeVisible()
+    expect(router.state.location.pathname).toBe('/boards')
+    expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
+    expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
   })
 })

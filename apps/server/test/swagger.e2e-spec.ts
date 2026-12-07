@@ -111,7 +111,8 @@ describe('Swagger (e2e)', () => {
     ['post', '/api/auth/login', 200, 'Auth', [400, 401, 422, 429, 501]],
     ['post', '/api/auth/refresh', 200, 'Auth', [401, 501]],
     ['get', '/api/me', 200, 'Me', [401, 501]],
-    ['get', '/api/workspaces', 200, 'Workspaces', [401, 501]],
+    ['get', '/api/workspaces', 200, 'Workspaces', [401]],
+    ['post', '/api/workspaces', 201, 'Workspaces', [400, 401, 422]],
     [
       'get',
       '/api/workspaces/{workspaceId}/boards',
@@ -162,6 +163,7 @@ describe('Swagger (e2e)', () => {
     for (const [method, path] of [
       ['get', '/api/me'],
       ['get', '/api/workspaces'],
+      ['post', '/api/workspaces'],
       ['get', '/api/workspaces/{workspaceId}/boards'],
       ['post', '/api/workspaces/{workspaceId}/boards'],
       ['get', '/api/boards/{boardId}'],
@@ -198,6 +200,40 @@ describe('Swagger (e2e)', () => {
       });
     },
   );
+
+  it('POST /api/workspaces описывает тело и Idempotency-Key', () => {
+    const operation = op('post', '/api/workspaces');
+
+    expect(operation.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['name'],
+            additionalProperties: false,
+            properties: {
+              name: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 100,
+                description: expect.stringContaining('обрезаются'),
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(operation.parameters).toContainEqual(
+      expect.objectContaining({
+        in: 'header',
+        name: 'Idempotency-Key',
+        required: false,
+        schema: { type: 'string', format: 'uuid' },
+      }),
+    );
+  });
 
   it('auth возвращает access в JSON и описывает refresh-cookie в заголовке', () => {
     for (const [path, status] of [
