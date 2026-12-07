@@ -99,11 +99,13 @@
 | `features/board-canvas` | Сцена Konva (`Stage` и `Layer`), камера в слое, обработка указателя | [features/board-canvas](../../apps/web/src/features/board-canvas/index.ts) |
 | `features/create-shape` | Создание фигуры кликом по холсту, в мировых координатах | [features/create-shape](../../apps/web/src/features/create-shape/index.ts) |
 
-Готово: камера (зум колесом и кнопками, панорама, границы 0,1–5), прямоугольник на сцене, создание прямоугольника кликом. Не готово: стикер, текст, стрелка, `ellipse`/`diamond`/`triangle`, курсоры участников, содержимое доски в `Y.Doc` — прототип держит элементы в Zustand-сторе, а по [frontend.md §1](../system-design/frontend.md#1-где-живёт-состояние) содержимое доски живёт только в `Y.Doc`.
+Готово: камера (зум колесом и кнопками, панорама, границы 0,1–5), прямоугольник и эллипс на сцене, создание фигуры кликом.
+
+**Модель элемента.** Типы и схема берутся из [`packages/contracts/src/elements.ts`](../../packages/contracts/src/elements.ts) (Р-73) — одна модель на фронт и бэк, локальной копии в `entities/element` нет. Фигура — это `shape: 'rectangle' | 'ellipse' | 'diamond' | 'triangle'` с обязательными `w`/`h` и `rotation`, цвет лежит в `style`. Порядок элементов задаёт `z` — дробный индекс (строка, которую можно вставить между соседями, `1` < `1V` < `2`); алгоритм в `entities/element/lib/z-order.ts`, элементы рисуются в порядке `z`.
+
+Не готово: стикер, текст, стрелка, `diamond`/`triangle`, курсоры участников, содержимое доски в `Y.Doc` — прототип держит элементы в Zustand-сторе, а по [frontend.md §1](../system-design/frontend.md#1-где-живёт-состояние) содержимое доски живёт только в `Y.Doc`.
 
 Подключено пока только в [ui-playground](../../apps/web/src/widgets/ui-playground/ui/ui-playground.tsx); страница доски холст не подключает.
-
-**Расхождение с контрактом.** Модель элемента берётся из [`packages/contracts/src/elements.ts`](../../packages/contracts/src/elements.ts) (Р-73) — одна на фронт и бэк. Сейчас в `entities/element` лежит локальная копия: `shapeType: 'rectangle' | 'circle'` вместо `shape: 'rectangle' | 'ellipse' | 'diamond' | 'triangle'`, `width`/`height` вместо `w`/`h`, `fill`/`stroke` на верхнем уровне вместо `style`, `rotation` необязателен, нет `z`, `createdBy`, `updatedAt`. Локальную копию убираем — иначе у модели элемента появятся два места правды.
 
 ### Граница реализации issue #26
 

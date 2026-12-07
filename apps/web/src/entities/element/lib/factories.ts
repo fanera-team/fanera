@@ -1,28 +1,48 @@
-import { DEFAULT_RECTANGLE_SHAPE } from '../config/elementDefaults'
-import { ELEMENT_TYPE, SHAPE_TYPE, type RectangleElement } from '../model/elementTypes'
+import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
+import { DEFAULT_SHAPE_SIZE, DEFAULT_SHAPE_STYLE } from '../config/elementDefaults'
 
-type CreateRectangleElementParams = {
+export interface CreateShapeElementParams {
   x: number
   y: number
-  width?: number
-  height?: number
+  z: string
+  createdBy: string
+  shape?: ShapeElement['shape']
+  w?: number
+  h?: number
   fill?: string
   stroke?: string
   rotation?: number
 }
 
-export function createRectangleElement(params: CreateRectangleElementParams): RectangleElement {
-  const { x, y, fill, height, rotation, stroke, width } = params
+export function createShapeElement({
+  x,
+  y,
+  z,
+  createdBy,
+  shape = ShapeEnum.RECTANGLE,
+  w = DEFAULT_SHAPE_SIZE.w,
+  h = DEFAULT_SHAPE_SIZE.h,
+  fill = DEFAULT_SHAPE_STYLE.fill,
+  stroke = DEFAULT_SHAPE_STYLE.stroke,
+  rotation = 0,
+}: CreateShapeElementParams): ShapeElement {
+  const style: ShapeElement['style'] = {}
+
+  if (fill) style.fill = fill
+  if (stroke) style.stroke = stroke
+
   return {
     id: crypto.randomUUID(),
-    type: ELEMENT_TYPE.SHAPE,
-    shapeType: SHAPE_TYPE.RECTANGLE,
-    x: x,
-    y: y,
-    width: width ?? DEFAULT_RECTANGLE_SHAPE.width,
-    height: height ?? DEFAULT_RECTANGLE_SHAPE.height,
-    fill: fill ?? DEFAULT_RECTANGLE_SHAPE.fill,
-    stroke: stroke ?? DEFAULT_RECTANGLE_SHAPE.stroke,
-    rotation: rotation ?? 0,
+    type: ElementEnum.SHAPE,
+    shape,
+    x,
+    y,
+    w,
+    h,
+    rotation,
+    z,
+    createdBy,
+    updatedAt: Date.now(),
+    style,
   }
 }

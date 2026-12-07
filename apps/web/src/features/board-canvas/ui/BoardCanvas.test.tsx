@@ -1,15 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { ReactNode } from 'react'
 import { useCanvasStore } from '@/entities/canvas'
-import {
-  ELEMENT_TYPE,
-  SHAPE_TYPE,
-  useElementsStore,
-  type RectangleElement,
-} from '@/entities/element'
+import { useElementsStore } from '@/entities/element'
 import { BoardCanvas } from './BoardCanvas'
 
 interface StageProps {
@@ -75,12 +71,13 @@ vi.mock('react-konva', async () => {
         data-stroke={String(stroke)}
       />
     ),
-    Circle: ({ x, y, radius, fill, stroke }: Record<string, unknown>) => (
+    Ellipse: ({ x, y, radiusX, radiusY, fill, stroke }: Record<string, unknown>) => (
       <div
-        data-testid="circle"
+        data-testid="ellipse"
         data-x={String(x)}
         data-y={String(y)}
-        data-radius={String(radius)}
+        data-radius-x={String(radiusX)}
+        data-radius-y={String(radiusY)}
         data-fill={String(fill)}
         data-stroke={String(stroke)}
       />
@@ -88,15 +85,26 @@ vi.mock('react-konva', async () => {
   }
 })
 
-const element: RectangleElement = {
-  id: 'element-1',
-  type: ELEMENT_TYPE.SHAPE,
-  shapeType: SHAPE_TYPE.RECTANGLE,
+const element: ShapeElement = {
+  id: '11111111-1111-4111-8111-111111111111',
+  type: ElementEnum.SHAPE,
+  shape: ShapeEnum.RECTANGLE,
   x: 10,
   y: 20,
-  width: 100,
-  height: 50,
-  fill: '#ffe99e',
+  w: 100,
+  h: 50,
+  rotation: 0,
+  z: '1',
+  createdBy: '11111111-1111-4111-8111-111111111111',
+  updatedAt: 0,
+  style: { fill: '#ffe99e' },
+}
+
+const upperElement: ShapeElement = {
+  ...element,
+  id: '22222222-2222-4222-8222-222222222222',
+  z: '2',
+  style: { fill: '#f8dde3' },
 }
 
 describe('BoardCanvas', () => {
@@ -131,6 +139,16 @@ describe('BoardCanvas', () => {
     expect(rect).toHaveAttribute('data-x', '10')
     expect(rect).toHaveAttribute('data-y', '20')
     expect(rect).toHaveAttribute('data-fill', '#ffe99e')
+  })
+
+  test('renders the elements in the order of their z keys', () => {
+    useElementsStore.setState({ elements: [upperElement, element] })
+    render(<BoardCanvas width={800} height={600} onClick={null} />)
+
+    const rects = screen.getAllByTestId('rect')
+    expect(rects).toHaveLength(2)
+    expect(rects[0]).toHaveAttribute('data-fill', '#ffe99e')
+    expect(rects[1]).toHaveAttribute('data-fill', '#f8dde3')
   })
 
   test('reports the pointer position on a left mouse button click', async () => {

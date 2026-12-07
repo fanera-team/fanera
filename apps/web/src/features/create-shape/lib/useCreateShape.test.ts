@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { useCanvasStore } from '@/entities/canvas'
-import { ELEMENT_TYPE, SHAPE_TYPE, useElementsStore } from '@/entities/element'
+import { ElementEnum, ShapeEnum, useElementsStore } from '@/entities/element'
 import type { StickyColor } from '@/shared/components/ui'
-import { COLOR_ACCORDANCE } from '../config/colorAccordance'
+import { STICKY_COLOR_PALETTE } from '@/entities/element'
 import { useCreateShape } from './useCreateShape'
 
 describe('useCreateShape', () => {
@@ -21,8 +21,8 @@ describe('useCreateShape', () => {
 
     const elements = useElementsStore.getState().elements
     expect(elements).toHaveLength(1)
-    expect(elements[0].type).toBe(ELEMENT_TYPE.SHAPE)
-    expect(elements[0].shapeType).toBe(SHAPE_TYPE.RECTANGLE)
+    expect(elements[0].type).toBe(ElementEnum.SHAPE)
+    expect(elements[0]).toMatchObject({ shape: ShapeEnum.RECTANGLE })
   })
 
   test('creates two rectangle shapes on canvas click', () => {
@@ -34,6 +34,20 @@ describe('useCreateShape', () => {
     })
 
     expect(useElementsStore.getState().elements).toHaveLength(2)
+  })
+
+  test('creates elements with increasing order keys', () => {
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }))
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 400, y: 400 })
+    })
+
+    const [first, second] = useElementsStore.getState().elements
+    expect(second.z > first.z).toBe(true)
   })
 
   test('creates element with selected color', () => {
@@ -53,8 +67,8 @@ describe('useCreateShape', () => {
 
     const elements = useElementsStore.getState().elements
     expect(elements).toHaveLength(2)
-    expect(elements[0].fill).toBe(COLOR_ACCORDANCE.yellow)
-    expect(elements[1].fill).toBe(COLOR_ACCORDANCE.pink)
+    expect(elements[0]).toMatchObject({ style: { fill: STICKY_COLOR_PALETTE.yellow } })
+    expect(elements[1]).toMatchObject({ style: { fill: STICKY_COLOR_PALETTE.pink } })
   })
 
   test('creates element in world coordinates', () => {

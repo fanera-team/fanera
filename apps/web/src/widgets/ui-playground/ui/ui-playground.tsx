@@ -24,7 +24,15 @@ import {
 import { BoardCanvas } from '@/features/board-canvas'
 import { useResizeObserver } from '@/shared/lib/hooks'
 import { useCreateShape } from '@/features/create-shape'
-import { createRectangleElement, useElementsStore } from '@/entities/element'
+import {
+  STICKY_COLOR_PALETTE,
+  createShapeElement,
+  getMaxZ,
+  nextZKeyFrom,
+  useElementsStore,
+  type Element,
+} from '@/entities/element'
+import { ANONYMOUS_USER_ID } from '@/shared/api'
 
 type PreviewTab = 'board' | 'components'
 
@@ -39,7 +47,7 @@ export function UiPlayground() {
   const canvasContainer = useRef<HTMLDivElement>(null)
   const containerSize = useResizeObserver(canvasContainer)
   const { camera, setCamera } = useCanvasStore()
-  const addElement = useElementsStore((state) => state.addElement)
+  const addElements = useElementsStore((state) => state.addElements)
 
   const { handleCanvasClick } = useCreateShape({ activeTool, color })
 
@@ -77,15 +85,25 @@ export function UiPlayground() {
     }
   }
   function create5000Elements() {
-    Array.from({ length: 5000 }, (_, i) =>
-      addElement(
-        createRectangleElement({
-          x: (i % 100) * 30,
-          y: Math.floor(i / 100) * 30,
-          fill: `hsl(${Math.random() * 360}, 70%, 60%)`,
+    const palette = Object.values(STICKY_COLOR_PALETTE)
+    const created: Element[] = []
+    let z = getMaxZ(useElementsStore.getState().elements)
+
+    for (let index = 0; index < 5000; index += 1) {
+      const key = nextZKeyFrom(z)
+      z = key
+      created.push(
+        createShapeElement({
+          x: (index % 100) * 30,
+          y: Math.floor(index / 100) * 30,
+          z: key,
+          createdBy: ANONYMOUS_USER_ID,
+          fill: palette[index % palette.length],
         }),
-      ),
-    )
+      )
+    }
+
+    addElements(created)
   }
 
   useBoardToolShortcuts({

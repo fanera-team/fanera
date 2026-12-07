@@ -1,39 +1,44 @@
-import { Circle, Rect } from 'react-konva'
-import { SHAPE_TYPE, type ShapeElement } from '../../model/elementTypes'
+import { ShapeEnum, type ShapeElement } from '@fanera/contracts'
+import { Ellipse, Rect } from 'react-konva'
 import { memo } from 'react'
 
 interface ShapeElementRendererProps {
-  shapeElement: ShapeElement
+  element: ShapeElement
 }
 
-export const ShapeElementRenderer = memo(({ shapeElement }: ShapeElementRendererProps) => {
-  switch (shapeElement.shapeType) {
-    case SHAPE_TYPE.RECTANGLE:
+export const ShapeElementRenderer = memo(({ element }: ShapeElementRendererProps) => {
+  const { x, y, w, h, rotation, style } = element
+
+  switch (element.shape) {
+    case ShapeEnum.RECTANGLE:
       return (
         <Rect
-          x={shapeElement.x}
-          y={shapeElement.y}
-          width={shapeElement.width}
-          height={shapeElement.height}
-          fill={shapeElement.fill}
-          stroke={shapeElement.stroke}
-          rotation={shapeElement.rotation}
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+          fill={style.fill}
+          stroke={style.stroke}
+          strokeWidth={style.strokeWidth}
+          rotation={rotation}
           listening={false}
         />
       )
-    case SHAPE_TYPE.CIRCLE:
+    case ShapeEnum.ELLIPSE:
       return (
-        <Circle
-          x={shapeElement.x}
-          y={shapeElement.y}
-          radius={shapeElement.radius}
-          fill={shapeElement.fill}
-          stroke={shapeElement.stroke}
-          rotation={shapeElement.rotation}
+        <Ellipse
+          x={x + w / 2}
+          y={y + h / 2}
+          radiusX={w / 2}
+          radiusY={h / 2}
+          fill={style.fill}
+          stroke={style.stroke}
+          strokeWidth={style.strokeWidth}
+          rotation={rotation}
+          listening={false}
         />
       )
     default:
-      shapeElement satisfies never
       return null
   }
 })

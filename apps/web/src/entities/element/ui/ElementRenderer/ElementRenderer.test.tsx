@@ -1,12 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
-import {
-  ELEMENT_TYPE,
-  SHAPE_TYPE,
-  type Element,
-  type ElementType,
-  type ShapeType,
-} from '../../model/elementTypes'
+import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import { ElementRenderer } from './ElementRenderer'
 
 vi.mock('react-konva', () => ({
@@ -21,48 +15,48 @@ vi.mock('react-konva', () => ({
       data-stroke={String(stroke)}
     />
   ),
-  Circle: ({ x, y, radius, fill, stroke }: Record<string, unknown>) => (
+  Ellipse: ({ x, y, radiusX, radiusY, fill, stroke }: Record<string, unknown>) => (
     <div
-      data-testid="circle"
+      data-testid="ellipse"
       data-x={String(x)}
       data-y={String(y)}
-      data-radius={String(radius)}
+      data-radius-x={String(radiusX)}
+      data-radius-y={String(radiusY)}
       data-fill={String(fill)}
       data-stroke={String(stroke)}
     />
   ),
 }))
 
-const shapeFixtures: Record<ShapeType, Element> = {
-  [SHAPE_TYPE.RECTANGLE]: {
-    id: 'shape-1',
-    type: ELEMENT_TYPE.SHAPE,
-    shapeType: SHAPE_TYPE.RECTANGLE,
-    x: 10,
-    y: 20,
-    width: 100,
-    height: 50,
-    fill: '#ffe99e',
-    stroke: '#333333',
-  },
-  [SHAPE_TYPE.CIRCLE]: {
-    id: 'circle-1',
-    type: ELEMENT_TYPE.SHAPE,
-    shapeType: SHAPE_TYPE.CIRCLE,
-    x: 5,
-    y: 6,
-    radius: 15,
-    fill: '#f8dde3',
-  },
+const rectangle: ShapeElement = {
+  id: '11111111-1111-4111-8111-111111111111',
+  type: ElementEnum.SHAPE,
+  shape: ShapeEnum.RECTANGLE,
+  x: 10,
+  y: 20,
+  w: 100,
+  h: 50,
+  rotation: 0,
+  z: '1',
+  createdBy: '11111111-1111-4111-8111-111111111111',
+  updatedAt: 0,
+  style: { fill: '#ffe99e', stroke: '#333333' },
 }
 
-const elementFixtures: Record<ElementType, Element> = {
-  [ELEMENT_TYPE.SHAPE]: shapeFixtures[SHAPE_TYPE.RECTANGLE],
+const ellipse: ShapeElement = {
+  ...rectangle,
+  id: '22222222-2222-4222-8222-222222222222',
+  shape: ShapeEnum.ELLIPSE,
+  x: 5,
+  y: 6,
+  w: 30,
+  h: 20,
+  style: { fill: '#f8dde3' },
 }
 
 describe('ElementRenderer', () => {
   test('renders a rectangle with the element geometry', () => {
-    render(<ElementRenderer element={shapeFixtures[SHAPE_TYPE.RECTANGLE]} />)
+    render(<ElementRenderer element={rectangle} />)
 
     const rect = screen.getByTestId('rect')
     expect(rect).toHaveAttribute('data-x', '10')
@@ -73,19 +67,14 @@ describe('ElementRenderer', () => {
     expect(rect).toHaveAttribute('data-stroke', '#333333')
   })
 
-  test('renders a circle for a circle shape', () => {
-    render(<ElementRenderer element={shapeFixtures[SHAPE_TYPE.CIRCLE]} />)
+  test('renders an ellipse with the centre in the middle of the element box', () => {
+    render(<ElementRenderer element={ellipse} />)
 
-    const rendered = screen.getByTestId('circle')
-    expect(rendered).toHaveAttribute('data-x', '5')
-    expect(rendered).toHaveAttribute('data-y', '6')
-    expect(rendered).toHaveAttribute('data-radius', '15')
+    const rendered = screen.getByTestId('ellipse')
+    expect(rendered).toHaveAttribute('data-x', '20')
+    expect(rendered).toHaveAttribute('data-y', '16')
+    expect(rendered).toHaveAttribute('data-radius-x', '15')
+    expect(rendered).toHaveAttribute('data-radius-y', '10')
     expect(rendered).toHaveAttribute('data-fill', '#f8dde3')
-  })
-
-  test.each(Object.values(ELEMENT_TYPE))('renders an element of type %s', (type) => {
-    const { container } = render(<ElementRenderer element={elementFixtures[type]} />)
-
-    expect(container).not.toBeEmptyDOMElement()
   })
 })

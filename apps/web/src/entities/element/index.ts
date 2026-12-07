@@ -1,10 +1,8 @@
-export { ElementRenderer } from './ui/ElementRenderer/ElementRenderer'
-export { createRectangleElement } from './lib/factories'
+export { ElementEnum, ShapeEnum } from '@fanera/contracts'
+export type { Element, ShapeElement } from '@fanera/contracts'
+export { STICKY_COLOR_PALETTE } from './config/elementDefaults'
+export { createShapeElement } from './lib/factories'
+export type { CreateShapeElementParams } from './lib/factories'
+export { generateKeyBetween, getMaxZ, nextKey, nextZKey, nextZKeyFrom } from './lib/z-order'
 export { useElementsStore } from './model/elementsStore'
-export {
-  ELEMENT_TYPE,
-  SHAPE_TYPE,
-  type ElementType,
-  type RectangleElement,
-  type ShapeType,
-} from './model/elementTypes'
+export { ElementRenderer } from './ui/ElementRenderer/ElementRenderer'

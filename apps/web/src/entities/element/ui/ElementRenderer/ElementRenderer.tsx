@@ -1,6 +1,6 @@
-import { ShapeElementRenderer } from '../ShapeElementRenderer/ShapeElementRenderer'
-import { ELEMENT_TYPE, type Element } from '../../model/elementTypes'
+import { ElementEnum, type Element } from '@fanera/contracts'
 import { memo } from 'react'
+import { ShapeElementRenderer } from '../ShapeElementRenderer/ShapeElementRenderer'
 
 interface ElementRendererProps {
   element: Element
@@ -8,11 +8,17 @@ interface ElementRendererProps {
 
 export const ElementRenderer = memo(({ element }: ElementRendererProps) => {
   switch (element.type) {
-    case ELEMENT_TYPE.SHAPE:
-      return <ShapeElementRenderer shapeElement={element} />
-    default: {
-      element.type satisfies never
+    case ElementEnum.SHAPE:
+      return <ShapeElementRenderer element={element} />
+    case ElementEnum.STICKY:
+    case ElementEnum.TEXT:
+    case ElementEnum.IMAGE:
+    case ElementEnum.CONNECTOR:
+    case ElementEnum.GROUP:
+    case ElementEnum.FRAME:
       return null
-    }
+    default:
+      element satisfies never
+      return null
   }
 })

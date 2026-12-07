@@ -1,6 +1,11 @@
 import { screenToWorld, useCanvasStore } from '@/entities/canvas'
-import { createRectangleElement, useElementsStore } from '@/entities/element'
-import { COLOR_ACCORDANCE } from '../config/colorAccordance'
+import {
+  STICKY_COLOR_PALETTE,
+  createShapeElement,
+  nextZKey,
+  useElementsStore,
+} from '@/entities/element'
+import { ANONYMOUS_USER_ID, getCurrentUserId } from '@/shared/api'
 import type { BoardTool, StickyColor } from '@/shared/components/ui'
 import type { Vector2d } from 'konva/lib/types'
 
@@ -18,7 +23,13 @@ export function useCreateShape({ activeTool, color }: UseCreateShapeParams) {
   function createShape(screenPoint: Vector2d) {
     const worldPoint = screenToWorld(camera, screenPoint.x, screenPoint.y)
     addElement(
-      createRectangleElement({ x: worldPoint.x, y: worldPoint.y, fill: COLOR_ACCORDANCE[color] }),
+      createShapeElement({
+        x: worldPoint.x,
+        y: worldPoint.y,
+        z: nextZKey(useElementsStore.getState().elements),
+        createdBy: getCurrentUserId() ?? ANONYMOUS_USER_ID,
+        fill: STICKY_COLOR_PALETTE[color],
+      }),
     )
   }
 
