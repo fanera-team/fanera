@@ -24,6 +24,7 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
+import { RequireRole } from '../access/require-role.decorator.js';
 import { ApiAccessTokenAuth } from '../common/openapi/api-access-token-auth.decorator.js';
 import { ApiErrors } from '../common/openapi/api-errors.decorator.js';
 import { IDEMPOTENCY_KEY_HEADER } from '../common/openapi/headers.js';
@@ -32,6 +33,7 @@ import { IDEMPOTENCY_KEY_HEADER } from '../common/openapi/headers.js';
 @Controller()
 export class BoardsController {
   @Get('workspaces/:workspaceId/boards')
+  @RequireRole({ workspace: 'viewer' })
   @ApiOperation({ summary: 'Список досок рабочего пространства' })
   @ApiOkResponse({ description: 'ок', standardSchema: boardListSchema })
   @ApiErrors(404, 422, 501)
@@ -43,6 +45,7 @@ export class BoardsController {
   }
 
   @Post('workspaces/:workspaceId/boards')
+  @RequireRole({ workspace: 'editor' })
   @ApiOperation({ summary: 'Создать доску' })
   @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiCreatedResponse({ description: 'Создано', standardSchema: boardSchema })
@@ -55,6 +58,7 @@ export class BoardsController {
   }
 
   @Get('boards/:boardId')
+  @RequireRole({ board: 'viewer' })
   @ApiOperation({
     summary: 'Получить доску по id',
     description:

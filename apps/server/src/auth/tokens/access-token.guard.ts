@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AccessTokenService } from './access-token.service.js';
+import type { RequestWithUser } from '../../common/authenticated-user.js';
 import { IS_PUBLIC } from '../../common/decorators/public.decorator.js';
 
 @Injectable()
@@ -25,10 +26,7 @@ export class AccessTokenGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<{
-      headers: { authorization?: string };
-      user?: { id: string };
-    }>();
+    const request = context.switchToHttp().getRequest<RequestWithUser>();
     const match = /^Bearer ([^\s]+)$/i.exec(
       request.headers.authorization ?? '',
     );

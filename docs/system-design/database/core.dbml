@@ -149,7 +149,7 @@ Table boards {
   id uuid [pk]
   workspace_id uuid [not null, ref: > workspaces.id]
   title varchar(200) [not null]
-  owner_id uuid [not null, ref: > users.id]
+  owner_id uuid [not null, ref: > users.id, note: 'каноническая ссылка на владельца для жизненного цикла (корзина, restore); для проверки прав owner дополнительно хранится строкой в board_members']
   thumbnail_key text [note: 'миниатюра для каталога, генерирует клиент при выходе с доски']
   copied_from uuid
   status board_status [not null, default: 'ready', note: 'жизненный цикл копирования — deep-dive §16']
@@ -172,7 +172,7 @@ Table boards {
 Table board_members {
   board_id uuid [not null]
   user_id uuid [not null, ref: > users.id]
-  role role [not null, note: 'только ЯВНАЯ роль на доске; итоговая = max(роль в воркспейсе, эта роль, роли по активным ссылкам из board_link_members)']
+  role role [not null, note: 'только ЯВНАЯ роль на доске; итоговая = max(роль в воркспейсе, эта роль, роли по активным ссылкам из board_link_members). Владелец доски хранится этой же строкой с role = owner: создаётся в одной транзакции с доской (как owner в workspace_members), снимается только передачей владельца']
   granted_by uuid [ref: > users.id]
   created_at timestamptz [not null, default: `now()`]
   indexes {

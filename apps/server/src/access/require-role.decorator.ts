@@ -1,0 +1,24 @@
+import type { Role } from '@fanera/contracts';
+import { Reflector } from '@nestjs/core';
+
+/**
+ * Области, где у пользователя есть роль: источники членства, а не сущности.
+ * Порядок массива — порядок проверок и короткого замыкания.
+ *
+ * Имя scope связано с именем параметра маршрута: 'board' читает `:boardId`,
+ * 'workspace' — `:workspaceId` (PermissionGuard проверяет его как UUID до
+ * запроса в БД). Маршрут с параметром другого имени (например, `:id`) получит
+ * 422, а не проверку роли.
+ */
+export const ACCESS_SCOPES = ['board', 'workspace'] as const;
+
+export type AccessScope = (typeof ACCESS_SCOPES)[number];
+
+/**
+ * Статические требования маршрута или WS-события.
+ * Одна запись на вызов: несколько декораторов с одним ключом перезаписывают друг друга.
+ */
+export type RoleRequirements = Partial<Record<AccessScope, Role>>;
+
+/** Нужна минимум указанная роль на каждом из перечисленных ресурсов. */
+export const RequireRole = Reflector.createDecorator<RoleRequirements>();

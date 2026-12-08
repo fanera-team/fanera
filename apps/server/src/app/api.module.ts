@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { AccessModule } from '../access/access.module.js';
+import { PermissionGuard } from '../access/permission.guard.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { AccessTokenGuard } from '../auth/tokens/access-token.guard.js';
 import { BoardsModule } from '../boards/boards.module.js';
@@ -28,10 +30,14 @@ import { WorkspacesModule } from '../workspaces/workspaces.module.js';
       }),
     }),
     AuthModule,
+    AccessModule,
     UsersModule,
     WorkspacesModule,
     BoardsModule,
   ],
-  providers: [{ provide: APP_GUARD, useExisting: AccessTokenGuard }],
+  providers: [
+    { provide: APP_GUARD, useExisting: AccessTokenGuard },
+    { provide: APP_GUARD, useExisting: PermissionGuard },
+  ],
 })
 export class ApiModule {}

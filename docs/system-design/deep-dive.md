@@ -40,7 +40,7 @@ export class CollabGateway {
   ) {}
 
   @UseGuards(WsBoardRoleGuard)                 // роль из socket.data.role ≥ editor, иначе FORBIDDEN
-  @RequireRole('editor')
+  @RequireRole({ board: 'editor' })           // WS-guard берёт boardId из socket.data
   @SubscribeMessage('doc:update')
   async onUpdate(@ConnectedSocket() s: Socket, @MessageBody() { update }: { update: Uint8Array }) {
     if (!this.limits.take(s, 'doc', 30)) return { ok: false, code: 'RATE_LIMITED' };
