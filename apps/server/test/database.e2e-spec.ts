@@ -8,6 +8,7 @@ import { configureApp } from '../src/configure-app.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
+import { isUniqueViolation } from '../src/infra/prisma/is-unique-violation.js';
 
 // Настоящий Postgres (тестовая база, см. test-database-url.ts).
 // Redis подменяем: он к этой проверке не относится.
@@ -64,13 +65,19 @@ describe('Database (e2e)', () => {
     const email = `${randomUUID()}${EMAIL_DOMAIN}`;
     await prisma.user.create({ data: { email, name: 'First' } });
 
-    const duplicate = prisma.user.create({ data: { email, name: 'Second' } });
+    const duplicate: unknown = await prisma.user
+      .create({ data: { email, name: 'Second' } })
+      .catch((error: unknown) => error);
 
-    // P2002 — нарушение уникального индекса
-    await expect(duplicate).rejects.toBeInstanceOf(
-      Prisma.PrismaClientKnownRequestError,
-    );
-    await expect(duplicate).rejects.toMatchObject({ code: 'P2002' });
+    // Проверяем реальную форму ошибки Prisma 7 + adapter-pg.
+    expect(duplicate).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+    expect(duplicate).toMatchObject({ code: 'P2002' });
+    expect(
+      isUniqueViolation(duplicate, {
+        modelName: Prisma.ModelName.User,
+        constraintIndex: 'users_email_key',
+      }),
+    ).toBe(true);
   });
 
   it('сравнивает email без учёта регистра (citext)', async () => {

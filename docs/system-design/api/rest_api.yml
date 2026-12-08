@@ -12,6 +12,7 @@ info:
     **Соглашения:**
     - Аутентификация: `Authorization: Bearer <access JWT, 15 мин>`; refresh-токен — в httpOnly cookie `rt`
       (`Path=/api/auth`: API живёт под префиксом `/api`, SameSite=Lax, Secure), ротация при каждом `/auth/refresh` (с вехи 3; до неё refresh без ротации — Р-60).
+      Все POST-запросы `/auth` требуют заголовок `Origin`, равный настроенному `WEB_ORIGIN` или `API_ORIGIN` (Swagger UI); иначе `403`.
     - Авторизация проверяется на каждом запросе: итоговая роль = max(роль в воркспейсе, роль на доске, роль по ссылке).
       Нет доступа к доске → `404` (не `403`), чтобы не раскрывать существование доски.
     - Пагинация курсорная: `?limit=20&cursor=<opaque>` → `{ items, nextCursor }`. Offset не используем:
@@ -70,6 +71,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
@@ -97,35 +99,40 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /auth/refresh:
     post:
       tags: [auth]
-      summary: Новый access-токен по refresh-cookie (ротация refresh)
-      description: Повторное использование уже использованного refresh-токена = признак кражи → отзываем всю семью сессий. Исключение — повтор предыдущего refresh в течение 10 с после ротации (несколько вкладок, потерянный ответ) — возвращаем ту же новую пару токенов (Р-59).
+      summary: Новый access-токен по refresh-cookie
+      description: |
+        Веха 1: refresh-токен из cookie остаётся действительным, сервер выдаёт новый access-токен без ротации refresh.
+        Веха 3 (Р-60): refresh ротируется при каждом запросе. Повтор уже использованного токена отзывает всю семью сессий,
+        кроме повтора предыдущего токена в течение 10 с: тогда сервер возвращает ту же новую пару токенов (Р-59).
       security:
         - refreshCookie: []
       responses:
         '200':
           description: OK
-          headers:
-            Set-Cookie: { schema: { type: string } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuthResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /auth/logout:
     post:
       tags: [auth]
-      summary: Выход (отзыв текущей сессии; ?all=true — всех сессий, WS-соединения отключаются)
-      parameters:
-        - in: query
-          name: all
-          schema: { type: boolean, default: false }
+      summary: Выход из текущей сессии
+      description: |
+        Веха 1: отзывает текущую refresh-сессию и очищает cookie.
+        Веха 3 (Р-60): параметр ?all=true позволит отозвать все сессии; связанные WS-соединения будут отключены.
+      security:
+        - refreshCookie: []
       responses:
         '204': { description: 'OK' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /auth/oauth/{provider}:
     get:

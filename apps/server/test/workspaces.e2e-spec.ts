@@ -1,11 +1,11 @@
 import { workspaceSchema } from '@fanera/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { ApiModule } from '../src/app/api.module.js';
+import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { IdempotencyRepository } from '../src/common/idempotency/idempotency.repository.js';
 import { IdempotencyService } from '../src/common/idempotency/idempotency.service.js';
 import { configureApp } from '../src/configure-app.js';
@@ -18,7 +18,6 @@ import { WorkspacesService } from '../src/workspaces/workspaces.service.js';
 // Настоящий Postgres: проверяем транзакцию, FK и конкурентную идемпотентность.
 const redis = { ping: vi.fn<() => Promise<void>>() };
 const EMAIL_DOMAIN = '@workspaces.e2e.test';
-const sessions = new Map<string, string>();
 
 class FailingRepository extends WorkspacesRepository {
   override async create(
@@ -36,6 +35,7 @@ describe('Workspaces (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let service: WorkspacesService;
+  let accessTokens: AccessTokenService;
 
   beforeAll(async () => {
     redis.ping.mockResolvedValue(undefined);
@@ -48,20 +48,14 @@ describe('Workspaces (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
-    // До #34 подменяем только источник сессии: guard и Postgres остаются настоящими.
-    app.use((req: Request, _res: Response, next: NextFunction) => {
-      const userId = sessions.get(req.get('authorization') ?? '');
-      if (userId) Object.assign(req, { user: { id: userId } });
-      next();
-    });
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
     service = app.get(WorkspacesService);
+    accessTokens = app.get(AccessTokenService);
   });
 
   afterEach(async () => {
-    sessions.clear();
     // Порядок важен из-за FK: ключи → членства → воркспейсы → пользователи.
     await prisma.idempotencyKey.deleteMany({
       where: { user: { email: { endsWith: EMAIL_DOMAIN } } },
@@ -90,8 +84,7 @@ describe('Workspaces (e2e)', () => {
     const user = await prisma.user.create({
       data: { email: `${randomUUID()}${EMAIL_DOMAIN}`, name },
     });
-    const authorization = `Bearer ${randomUUID()}`;
-    sessions.set(authorization, user.id);
+    const authorization = `Bearer ${await accessTokens.issue(user.id)}`;
     return { ...user, authorization };
   }
 
