@@ -49,6 +49,41 @@ pnpm --filter server dev:worker   # фоновые задачи (пока тол
 
 `dev` = `dev:api`: фронту в разработке нужен только REST. В проде образ один, а роль задаёт команда запуска — `node dist/main.api.js`, `node dist/main.collab.js`, `node dist/main.worker.js`.
 
+### Docker-образ
+
+Один образ содержит все три роли: код собирается один раз, роль выбирается командой запуска. Сборка из корня репозитория:
+
+```bash
+docker build -t fanera-server:dev .
+```
+
+Перед запуском подними инфраструктуру и дождись healthcheck:
+
+```bash
+docker compose up -d --wait
+```
+
+Контейнер должен быть в сети compose, иначе имена `postgres` и `redis` не разрешатся. Пример для api (по умолчанию `CMD` в образе запускает именно его):
+
+```bash
+docker run --rm --network fanera_default \
+  -e DATABASE_URL=postgresql://fanera:fanera@postgres:5432/fanera \
+  -e REDIS_URL=redis://redis:6379 \
+  -p 3001:3001 fanera-server:dev
+```
+
+| Роль   | Команда запуска                                   | Порт |
+| ------ | ------------------------------------------------- | ---- |
+| api    | `fanera-server:dev` (или `node dist/main.api.js`) | 3001 |
+| collab | `fanera-server:dev node dist/main.collab.js`      | 3002 |
+| worker | `fanera-server:dev node dist/main.worker.js`      | 3003 |
+
+Для collab и worker повтори `docker run`, заменив entry point и `-p` на порт из таблицы. `/health` есть у всех трёх ролей и не попадает под префикс `/api`: `http://localhost:<порт>/health`.
+
+В образ не попадают `.env`, `devDependencies` и исходники: переменные передаются через окружение (`-e` или `env_file` в compose), а в runtime лежат `dist`, production-зависимости и `package.json`. Внутри образа `NODE_ENV=production`, процесс работает от пользователя `node`.
+
+Миграции в runtime-образ не входят: `prisma` — devDependency. `prisma migrate deploy` запускается отдельно (T3-03), не из этого контейнера.
+
 ## Как устроено
 
 - `src/main.api.ts`, `src/main.collab.ts`, `src/main.worker.ts` — точки входа трёх ролей. Всё общее — в `src/bootstrap.ts` (`startEntryPoint`): логгер, shutdown hooks, порт из конфига, одна строка в лог.
