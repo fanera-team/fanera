@@ -37,6 +37,7 @@ describe('AuthController HTTP', () => {
       imports: [
         ThrottlerModule.forRoot({
           throttlers: [{ limit: 5, ttl: 60_000 }],
+          ipv6SubnetPrefix: 128,
           storage: new RedisThrottlerStorage(redis),
         }),
       ],
@@ -246,6 +247,35 @@ describe('AuthController HTTP', () => {
     const first = redis.incrementWindow.mock.calls[0]?.[0];
     const second = redis.incrementWindow.mock.calls[1]?.[0];
     expect(first).not.toBe(second);
+  });
+
+  it('не объединяет разные IPv6-адреса одной сети в один лимит', async () => {
+    const counts = new Map<string, number>();
+    redis.incrementWindow.mockImplementation(async (key: string) => {
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      return { count, retryAfterSeconds: 45 };
+    });
+    auth.login.mockResolvedValue({
+      body: authResponse,
+      refreshToken: 'random-refresh-token',
+    });
+
+    const loginFrom = (address: string) =>
+      request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set('Origin', origin)
+        .set('X-Forwarded-For', address)
+        .send({ email: 'alice@fanera.local', password: 'password123' });
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await loginFrom('2001:db8:1:2::1').expect(200);
+    }
+    await loginFrom('2001:db8:1:2::2').expect(200);
+    await loginFrom('2001:db8:1:2::1').expect(429);
+
+    expect(counts.size).toBe(2);
+    expect(auth.login).toHaveBeenCalledTimes(6);
   });
 
   it('refresh требует допустимый Origin и cookie, выдаёт новый access без ротации', async () => {
