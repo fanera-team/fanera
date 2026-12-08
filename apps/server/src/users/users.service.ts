@@ -17,9 +17,8 @@ export class UsersService {
     } catch (error) {
       if (
         isUniqueViolation(error, {
-          modelName: 'User',
-          fields: ['email'],
-          index: 'users_email_key',
+          modelName: Prisma.ModelName.User,
+          constraintIndex: 'users_email_key',
         })
       ) {
         throw new ConflictException();

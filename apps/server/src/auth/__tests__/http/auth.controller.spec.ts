@@ -1,13 +1,13 @@
 import { INestApplication, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../../../configure-app.js';
-import { RedisService } from '../../../infra/redis/redis.service.js';
+import { RedisThrottlerStorage } from '../../../infra/redis/throttler-storage.js';
 import { AuthController } from '../../http/auth.controller.js';
 import { AuthService } from '../../auth.service.js';
-import { LoginRateLimitGuard } from '../../http/login-rate-limit.guard.js';
 import { OriginGuard } from '../../http/origin.guard.js';
 
 describe('AuthController HTTP', () => {
@@ -34,6 +34,12 @@ describe('AuthController HTTP', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
+      imports: [
+        ThrottlerModule.forRoot({
+          throttlers: [{ limit: 5, ttl: 60_000 }],
+          storage: new RedisThrottlerStorage(redis),
+        }),
+      ],
       controllers: [AuthController],
       providers: [
         { provide: AuthService, useValue: auth },
@@ -46,8 +52,7 @@ describe('AuthController HTTP', () => {
             },
           },
         },
-        { provide: RedisService, useValue: redis },
-        LoginRateLimitGuard,
+        ThrottlerGuard,
         OriginGuard,
       ],
     }).compile();
@@ -192,6 +197,11 @@ describe('AuthController HTTP', () => {
       .expect(429);
 
     expect(response.headers['retry-after']).toBe('45');
+    expect(response.body).toMatchObject({
+      status: 429,
+      code: 'TOO_MANY_REQUESTS',
+    });
+    expect(response.body).not.toHaveProperty('detail');
     expect(auth.login).toHaveBeenCalledTimes(5);
     expect(redis.incrementWindow).toHaveBeenCalledTimes(6);
   });

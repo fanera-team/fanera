@@ -113,23 +113,6 @@ describe('UsersService', () => {
   });
 
   it('превращает только конфликт уникальности email в 409', async () => {
-    const duplicateEmail = new Prisma.PrismaClientKnownRequestError(
-      'duplicate email',
-      {
-        code: 'P2002',
-        clientVersion: '7.10.1',
-        meta: { target: ['email'] },
-      },
-    );
-    repository.create.mockRejectedValueOnce(duplicateEmail);
-    await expect(
-      service.create({
-        email: user.email,
-        name: user.name,
-        passwordHash: 'hash',
-      }),
-    ).rejects.toBeInstanceOf(ConflictException);
-
     const adapterDuplicateEmail = new Prisma.PrismaClientKnownRequestError(
       'duplicate email from adapter-pg',
       {
@@ -191,12 +174,34 @@ describe('UsersService', () => {
       }),
     ).rejects.toBe(otherAdapterConstraint);
 
+    const missingConstraint = new Prisma.PrismaClientKnownRequestError(
+      'unique constraint without adapter index',
+      {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+        meta: { modelName: 'User' },
+      },
+    );
+    repository.create.mockRejectedValueOnce(missingConstraint);
+    await expect(
+      service.create({
+        email: user.email,
+        name: user.name,
+        passwordHash: 'hash',
+      }),
+    ).rejects.toBe(missingConstraint);
+
     const otherModel = new Prisma.PrismaClientKnownRequestError(
       'duplicate email on another model',
       {
         code: 'P2002',
         clientVersion: '7.10.1',
-        meta: { modelName: 'Workspace', target: ['email'] },
+        meta: {
+          modelName: 'Workspace',
+          driverAdapterError: {
+            cause: { constraint: { index: 'users_email_key' } },
+          },
+        },
       },
     );
     repository.create.mockRejectedValueOnce(otherModel);

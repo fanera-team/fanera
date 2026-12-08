@@ -13,6 +13,7 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { STATUS_CODES } from 'node:http';
 
@@ -64,6 +65,7 @@ function baseProblem(status: number): Problem {
  */
 function toProblem(exception: unknown, status: number): Problem {
   const base = baseProblem(status);
+  if (exception instanceof ThrottlerException) return base;
   if (isServerError(status) || !(exception instanceof HttpException))
     return base;
 

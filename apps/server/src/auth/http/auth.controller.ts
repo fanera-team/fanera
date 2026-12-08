@@ -24,11 +24,11 @@ import {
   ApiOperation,
   ApiSecurity,
 } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { ApiErrors } from '../../common/openapi/api-errors.decorator.js';
 import { REFRESH_COOKIE_AUTH } from '../../common/openapi/security.js';
 import type { Response } from 'express';
 import { AuthService } from '../auth.service.js';
-import { LoginRateLimitGuard } from './login-rate-limit.guard.js';
 import { OriginGuard } from './origin.guard.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from './refresh-cookie.js';
@@ -68,7 +68,7 @@ export class AuthController {
   }
 
   @Post('login')
-  @UseGuards(LoginRateLimitGuard)
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Вход по email и паролю' })
   @ApiOkResponse({
