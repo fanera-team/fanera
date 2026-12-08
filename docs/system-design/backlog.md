@@ -85,7 +85,7 @@
 
 | ID | Задача | Кто | Размер | Зависит от | Готово, когда |
 |---|---|---|---|---|---|
-| T3-01 | Dockerfile (multi-stage): один образ на три роли, роль выбирается командой запуска | devops | S | T1-04 | |
+| T3-01 | Dockerfile (multi-stage): один образ на три роли, роль выбирается командой запуска | devops | S | T1-04 | `docker build .` собирает один образ; из него запускаются три роли (`api`, `collab`, `worker`); `/health` — 200 при доступных Postgres и Redis; в образе нет `.env` и devDependencies; команды запуска — в [README сервера](../../apps/server/README.md#docker-образ) |
 | T3-02 🔥 | Прод-compose: nginx (статика фронтенда, `/collab/socket.io` только websocket-транспорт, board affinity по `boardId` — Р-25), 2× `api`, 2× `collab`, 1× `worker`, Postgres, Redis, SeaweedFS (Р-69) | devops | M | T3-01 | MVP открывается по домену |
 | T3-03 | Релиз: release-ветка + кнопка в GitHub → сборка → образ в GHCR → деплой по SSH → `prisma migrate deploy` до запуска нового кода | devops | M | T3-02 | релиз одной кнопкой (требование ТЗ) |
 | T3-04 | Секреты в GitHub Secrets, `.env` только на сервере | devops | S | T3-03 | в репозитории нет ни одного секрета |
