@@ -1,5 +1,8 @@
 export const routes = {
+  root: '/',
   login: '/login',
   register: '/register',
-  boards: '/boards',
+  workspaces: '/workspaces',
+  workspaceBoards: '/w/:workspaceId',
+  board: '/b/:boardId',
 } as const

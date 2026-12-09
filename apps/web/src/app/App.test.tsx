@@ -27,7 +27,7 @@ function renderApp() {
 }
 
 beforeEach(async () => {
-  await router.navigate('/boards')
+  await router.navigate('/workspaces')
   await i18n.changeLanguage('en')
   vi.stubGlobal(
     'fetch',
@@ -41,6 +41,52 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals()
   clearAccessToken()
+})
+
+describe('Root route', () => {
+  it.each([
+    { authenticated: false, destination: '/login', heading: 'Sign in' },
+    { authenticated: true, destination: '/workspaces', heading: 'Workspaces' },
+  ])(
+    'checks the session before redirecting to $destination',
+    async ({ authenticated, destination, heading }) => {
+      await router.navigate('/')
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          authenticated ? Response.json(mockAuthResponse) : new Response(null, { status: 401 }),
+        ),
+      )
+
+      renderApp()
+
+      expect(screen.getByRole('status')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/')
+      expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
+      expect(router.state.location.pathname).toBe(destination)
+    },
+  )
+})
+
+describe('Not found route', () => {
+  it.each([
+    { language: 'en', heading: 'Page not found' },
+    { language: 'ru', heading: 'Страница не найдена' },
+  ])(
+    'shows the 404 page in $language without checking the session',
+    async ({ language, heading }) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      await i18n.changeLanguage(language)
+      await router.navigate('/unknown-page')
+
+      renderApp()
+
+      expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
+      expect(router.state.location.pathname).toBe('/unknown-page')
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('App layout', () => {
@@ -122,7 +168,7 @@ describe('App layout', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('показывает ошибку выхода и оставляет пользователя на досках', async () => {
+  it('показывает ошибку выхода и оставляет пользователя в каталоге воркспейсов', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string) => {
@@ -142,7 +188,7 @@ describe('App layout', () => {
     expect(
       await screen.findByText('Could not end the session on the server. Check your connection.'),
     ).toBeVisible()
-    expect(router.state.location.pathname).toBe('/boards')
+    expect(router.state.location.pathname).toBe('/workspaces')
     expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
     expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
   })

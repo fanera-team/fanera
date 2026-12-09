@@ -6,11 +6,17 @@ import { Sidebar } from '@/widgets/sidebar'
 
 interface AuthenticatedLayoutProps {
   user: HeaderUser
+  onHome: () => void
   onSignOut?: () => void
   children: ReactNode
 }
 
-export function AuthenticatedLayout({ user, onSignOut, children }: AuthenticatedLayoutProps) {
+export function AuthenticatedLayout({
+  user,
+  onHome,
+  onSignOut,
+  children,
+}: AuthenticatedLayoutProps) {
   const { t } = useTranslation('ui')
   const [sidebarOpen, setSidebarOpen] = useState(isDesktopViewport)
   const [sidebarPinned, setSidebarPinned] = useState(isDesktopViewport)
@@ -31,6 +37,7 @@ export function AuthenticatedLayout({ user, onSignOut, children }: Authenticated
         pinned={sidebarPinned}
         onClose={() => setSidebarOpen(false)}
         onPinnedChange={setSidebarPinned}
+        onHome={onHome}
         className={sidebarOverlay ? 'inset-y-0 left-0 fixed z-20' : 'top-0 sticky'}
       />
       <div className="min-w-0 flex min-h-screen flex-1 flex-col">

@@ -14,8 +14,7 @@
     "password": "Пароль",
     "name": "Имя",
     "signIn": "Войти",
-    "signUp": "Зарегистрироваться",
-    "boardsPlaceholder": "Доски"
+    "signUp": "Зарегистрироваться"
   },
   "language": {
     "label": "Язык",
@@ -52,7 +51,17 @@
     "componentsTab": "Компоненты",
     "boardHint": "Область для проверки контролов доски. Холст пока не подключён."
   },
+  "workspaces": {
+    "title": "Рабочие пространства"
+  },
+  "boards": {
+    "title": "Доски"
+  },
+  "notFound": {
+    "title": "Страница не найдена"
+  },
   "board": {
+    "title": "Доска",
     "toolbar": "Инструменты доски",
     "toolShortcut": "{{tool}} · {{shortcut}}",
     "tools": {
