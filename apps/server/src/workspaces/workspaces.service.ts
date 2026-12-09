@@ -1,27 +1,35 @@
 import {
   workspaceSchema,
+  workspaceMemberSchema,
   type WorkspaceMemberList,
   type CreateWorkspaceBody,
   type Workspace,
   type WorkspaceList,
-  Role,
-  WorkspaceMember,
+  type Role,
+  type WorkspaceMember,
 } from '@fanera/contracts';
 import {
+  BadRequestException,
   ConflictException,
   HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { IdempotencyService } from '../common/idempotency/idempotency.service.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { isUniqueViolation } from '../infra/prisma/is-unique-violation.js';
 import { toWorkspace, toWorkspaceMember } from './workspaces.mapper.js';
 import { WorkspacesRepository } from './workspaces.repository.js';
+import { PermissionService } from '../access/permission.service.js';
+import { UsersService } from '../users/users.service.js';
 
 @Injectable()
 export class WorkspacesService {
   constructor(
     private readonly workspaces: WorkspacesRepository,
     private readonly idempotency: IdempotencyService,
+    private readonly permissions: PermissionService,
+    private readonly users: UsersService,
   ) {}
 
   async list(userId: string): Promise<WorkspaceList> {
@@ -62,6 +70,72 @@ export class WorkspacesService {
         return toWorkspace(workspace, membership.role);
       },
     );
+  }
+
+  async addMember(
+    actorId: string,
+    workspaceId: string,
+    memberId: string,
+    role: Role,
+    idempotencyKey?: string,
+  ): Promise<WorkspaceMember> {
+    try {
+      return await this.idempotency.run(
+        {
+          userId: actorId,
+          key: idempotencyKey,
+          operation: 'workspace.addMember',
+          request: {
+            method: 'POST',
+            path: `/workspaces/${workspaceId}/members`,
+            body: { userId: memberId, role },
+          },
+          status: HttpStatus.CREATED,
+          responseSchema: workspaceMemberSchema,
+        },
+        async (tx) => {
+          const actorRole = await this.permissions.getWorkspaceRole(
+            actorId,
+            workspaceId,
+          );
+
+          if (actorRole !== 'owner' && role === 'owner') {
+            throw new BadRequestException();
+          }
+
+          const userExists = await this.users.findById(memberId);
+
+          if (!userExists) throw new NotFoundException();
+
+          const memberExists = await this.workspaces.findMember(
+            workspaceId,
+            memberId,
+          );
+
+          if (memberExists) throw new ConflictException();
+
+          const member = await this.workspaces.addMember(tx, {
+            workspaceId,
+            actorId,
+            userId: memberId,
+            role,
+          });
+
+          return toWorkspaceMember(member);
+        },
+      );
+    } catch (error) {
+      if (
+        isUniqueViolation(error, {
+          modelName: Prisma.ModelName.WorkspaceMember,
+          constraintIndex: 'workspace_members_pkey',
+        })
+      ) {
+        throw new ConflictException();
+      }
+
+      throw error;
+    }
   }
 
   async changeRole(

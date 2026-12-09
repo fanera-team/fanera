@@ -160,6 +160,13 @@ describe('Swagger (e2e)', () => {
       'Workspaces',
       [401, 403, 404, 409, 422],
     ],
+    [
+      'post',
+      '/api/workspaces/{workspaceId}/members',
+      201,
+      'Workspaces',
+      [401, 403, 404, 409, 422],
+    ],
   ] as const)(
     '%s %s описывает успешный ответ и ошибки Problem',
     (method, path, status, tag, errors) => {
@@ -525,6 +532,48 @@ describe('Swagger (e2e)', () => {
 
     // PATCH по контракту отвечает 200 и обновлённым Member, а не 201.
     expect(operation.responses['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Member' },
+        },
+      },
+    });
+  });
+
+  it('добавление участника описано: UUID воркспейса, тело userId + role и ответ Member', () => {
+    const operation = op('post', '/api/workspaces/{workspaceId}/members');
+
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    // Без схемы тела Swagger не покажет контракт, а сервер не проверит роль
+    // и userId: editor смог бы отправить что угодно.
+    expect(operation.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['userId', 'role'],
+            additionalProperties: false,
+            properties: {
+              userId: { type: 'string', format: 'uuid' },
+              role: { $ref: '#/components/schemas/Role' },
+            },
+          },
+        },
+      },
+    });
+
+    expect(operation.responses['201']).toMatchObject({
       content: {
         'application/json': {
           schema: { $ref: '#/components/schemas/Member' },

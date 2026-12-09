@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { PermissionService } from '../src/access/permission.service.js';
 import { ApiModule } from '../src/app/api.module.js';
 import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { IdempotencyRepository } from '../src/common/idempotency/idempotency.repository.js';
@@ -16,6 +17,7 @@ import { configureApp } from '../src/configure-app.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
+import { UsersService } from '../src/users/users.service.js';
 import { WorkspacesRepository } from '../src/workspaces/workspaces.repository.js';
 import { WorkspacesService } from '../src/workspaces/workspaces.service.js';
 
@@ -212,6 +214,9 @@ describe('Workspaces (e2e)', () => {
     const failing = new WorkspacesService(
       new FailingRepository(prisma),
       new IdempotencyService(prisma, new IdempotencyRepository()),
+      // create() не спрашивает права и не ищет пользователя — передаём заглушки.
+      { getWorkspaceRole: async () => 'owner' } as unknown as PermissionService,
+      { findById: async () => null } as unknown as UsersService,
     );
 
     await expect(
@@ -573,6 +578,209 @@ describe('Workspaces (e2e)', () => {
         await request(app.getHttpServer())
           .patch(`/api/workspaces/${randomUUID()}/members/${randomUUID()}`)
           .send({ role: 'editor' })
+          .expect(401);
+      });
+    });
+
+    describe('Добавление участника (POST)', () => {
+      function postMember(
+        authorization: string,
+        workspaceId: string,
+        body: object,
+        idempotencyKey?: string,
+      ) {
+        const req = request(app.getHttpServer())
+          .post(`/api/workspaces/${workspaceId}/members`)
+          .set('Authorization', authorization);
+
+        if (idempotencyKey) req.set('Idempotency-Key', idempotencyKey);
+
+        return req.send(body);
+      }
+
+      async function addMember(
+        workspaceId: string,
+        userId: string,
+        role: 'viewer' | 'editor' | 'owner',
+      ) {
+        return prisma.workspaceMember.create({
+          data: { workspaceId, userId, role },
+        });
+      }
+
+      it('editor добавляет участника с ролью viewer', async () => {
+        const owner = await createUser('Owner');
+        const editor = await createUser('Editor');
+        const newcomer = await createUser('Newcomer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, editor.id, 'editor');
+
+        const response = await postMember(editor.authorization, workspace.id, {
+          userId: newcomer.id,
+          role: 'viewer',
+        }).expect(201);
+
+        expect(workspaceMemberSchema.parse(response.body)).toEqual({
+          user: { id: newcomer.id, name: 'Newcomer', avatarUrl: null },
+          role: 'viewer',
+          source: 'workspace',
+        });
+
+        const stored = await prisma.workspaceMember.findUnique({
+          where: {
+            workspaceId_userId: {
+              workspaceId: workspace.id,
+              userId: newcomer.id,
+            },
+          },
+        });
+        // invited_by фиксирует, кто именно добавил участника.
+        expect(stored).toMatchObject({
+          role: 'viewer',
+          invitedBy: editor.id,
+        });
+      });
+
+      it('editor не может добавить участника с ролью owner', async () => {
+        const owner = await createUser('Owner');
+        const editor = await createUser('Editor');
+        const newcomer = await createUser('Newcomer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, editor.id, 'editor');
+
+        await postMember(editor.authorization, workspace.id, {
+          userId: newcomer.id,
+          role: 'owner',
+        }).expect(400);
+
+        expect(
+          await prisma.workspaceMember.findUnique({
+            where: {
+              workspaceId_userId: {
+                workspaceId: workspace.id,
+                userId: newcomer.id,
+              },
+            },
+          }),
+        ).toBeNull();
+      });
+
+      it('owner добавляет второго владельца', async () => {
+        const owner = await createUser('Owner');
+        const coOwner = await createUser('Co-owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        const response = await postMember(owner.authorization, workspace.id, {
+          userId: coOwner.id,
+          role: 'owner',
+        }).expect(201);
+
+        expect(workspaceMemberSchema.parse(response.body)).toMatchObject({
+          user: { id: coOwner.id },
+          role: 'owner',
+        });
+      });
+
+      it('не даёт добавить участника дважды', async () => {
+        const owner = await createUser('Owner');
+        const newcomer = await createUser('Newcomer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await postMember(owner.authorization, workspace.id, {
+          userId: newcomer.id,
+          role: 'viewer',
+        }).expect(201);
+        await postMember(owner.authorization, workspace.id, {
+          userId: newcomer.id,
+          role: 'editor',
+        }).expect(409);
+
+        expect(
+          await prisma.workspaceMember.count({
+            where: { workspaceId: workspace.id, userId: newcomer.id },
+          }),
+        ).toBe(1);
+      });
+
+      it('возвращает 409 при параллельном добавлении одного участника', async () => {
+        const owner = await createUser('Owner');
+        const newcomer = await createUser('Newcomer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        const body = { userId: newcomer.id, role: 'viewer' };
+
+        const responses = await Promise.all([
+          postMember(owner.authorization, workspace.id, body, randomUUID()),
+          postMember(owner.authorization, workspace.id, body, randomUUID()),
+        ]);
+
+        expect(
+          responses.map(({ status }) => status).sort((a, b) => a - b),
+        ).toEqual([201, 409]);
+        expect(
+          await prisma.workspaceMember.count({
+            where: { workspaceId: workspace.id, userId: newcomer.id },
+          }),
+        ).toBe(1);
+      });
+
+      it('возвращает 404, если пользователя с таким id нет', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await postMember(owner.authorization, workspace.id, {
+          userId: randomUUID(),
+          role: 'viewer',
+        }).expect(404);
+      });
+
+      it('не раскрывает чужой воркспейс', async () => {
+        const owner = await createUser('Owner');
+        const stranger = await createUser('Stranger');
+        const newcomer = await createUser('Newcomer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await postMember(stranger.authorization, workspace.id, {
+          userId: newcomer.id,
+          role: 'viewer',
+        }).expect(404);
+      });
+
+      it('viewer не может добавлять участников', async () => {
+        const owner = await createUser('Owner');
+        const viewer = await createUser('Viewer');
+        const newcomer = await createUser('Newcomer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, viewer.id, 'viewer');
+
+        await postMember(viewer.authorization, workspace.id, {
+          userId: newcomer.id,
+          role: 'viewer',
+        }).expect(403);
+      });
+
+      it.each([
+        { userId: randomUUID(), role: 'admin' },
+        { role: 'viewer' },
+        { userId: 'not-a-uuid', role: 'viewer' },
+        { userId: randomUUID(), role: 'viewer', ownerId: randomUUID() },
+      ])('отклоняет некорректное тело %#', async (body) => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        const response = await postMember(
+          owner.authorization,
+          workspace.id,
+          body,
+        ).expect(422);
+
+        expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+        expect(response.body.errors).not.toHaveLength(0);
+      });
+
+      it('закрывает добавление без токена', async () => {
+        await request(app.getHttpServer())
+          .post(`/api/workspaces/${randomUUID()}/members`)
+          .send({ userId: randomUUID(), role: 'viewer' })
           .expect(401);
       });
     });

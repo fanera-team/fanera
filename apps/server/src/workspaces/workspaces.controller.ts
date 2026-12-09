@@ -6,12 +6,14 @@ import {
   workspaceMemberSchema,
   workspaceSchema,
   updateMemberRoleSchema,
+  addWorkspaceMemberBodySchema,
   type CreateWorkspaceBody,
   type Workspace,
   type WorkspaceList,
   type WorkspaceMemberList,
   type WorkspaceMember,
   type UpdateMemberRole,
+  type AddWorkspaceMemberBody,
 } from '@fanera/contracts';
 import {
   Body,
@@ -91,6 +93,32 @@ export class WorkspacesController {
     const idempotencyKey = parseIdempotencyKey(header);
 
     return this.workspaces.create(user.id, body, idempotencyKey);
+  }
+
+  @Post(':workspaceId/members')
+  @RequireRole({ workspace: 'editor' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
+  @ApiCreatedResponse({
+    description: 'Участник добавлен',
+    standardSchema: workspaceMemberSchema,
+  })
+  @ApiErrors(400, 403, 404, 409, 422)
+  addMember(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
+    @Body({ schema: addWorkspaceMemberBodySchema })
+    body: AddWorkspaceMemberBody,
+    @Headers('idempotency-key') header: unknown,
+  ): Promise<WorkspaceMember> {
+    const idempotencyKey = parseIdempotencyKey(header);
+
+    return this.workspaces.addMember(
+      user.id,
+      workspaceId,
+      body.userId,
+      body.role,
+      idempotencyKey,
+    );
   }
 
   @Patch(':workspaceId/members/:userId')

@@ -36,6 +36,12 @@ export class WorkspacesRepository {
     });
   }
 
+  findMember(workspaceId: string, userId: string) {
+    return this.prisma.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId } },
+    });
+  }
+
   async create(
     tx: Prisma.TransactionClient,
     params: { name: string; ownerId: string },
@@ -56,6 +62,26 @@ export class WorkspacesRepository {
     });
 
     return { workspace, membership };
+  }
+
+  async addMember(
+    tx: Prisma.TransactionClient,
+    params: {
+      workspaceId: string;
+      actorId: string;
+      userId: string;
+      role: Role;
+    },
+  ) {
+    return tx.workspaceMember.create({
+      data: {
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        role: params.role,
+        invitedBy: params.actorId,
+      },
+      select: { role: true, user: { select: { id: true, name: true } } },
+    });
   }
 
   async findOwnerIdByWorkspaceId(workspaceId: string): Promise<string | null> {
