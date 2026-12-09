@@ -14,8 +14,7 @@
     "password": "Password",
     "name": "Name",
     "signIn": "Sign in",
-    "signUp": "Sign up",
-    "boardsPlaceholder": "Boards"
+    "signUp": "Sign up"
   },
   "language": {
     "label": "Language",
@@ -52,7 +51,17 @@
     "componentsTab": "Components",
     "boardHint": "A place to try the board controls. The canvas is not connected yet."
   },
+  "workspaces": {
+    "title": "Workspaces"
+  },
+  "boards": {
+    "title": "Boards"
+  },
+  "notFound": {
+    "title": "Page not found"
+  },
   "board": {
+    "title": "Board",
     "toolbar": "Board tools",
     "toolShortcut": "{{tool}} · {{shortcut}}",
     "tools": {
