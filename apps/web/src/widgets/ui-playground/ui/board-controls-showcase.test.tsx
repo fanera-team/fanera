@@ -24,7 +24,7 @@ describe('BoardControlsShowcase', () => {
     await user.click(screen.getByRole('button', { name: 'Увеличить масштаб' }))
     expect(screen.getByText('125%')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Показать всё' }))
+    await user.click(screen.getByRole('button', { name: 'Сбросить масштаб' }))
     expect(screen.getByText('100%')).toBeInTheDocument()
   })
 })

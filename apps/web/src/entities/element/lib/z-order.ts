@@ -94,7 +94,16 @@ export function generateKeyBetween(a: string | null, b: string | null): string {
  * могут жить другие ключи (между «1» и «2» — «1V»). Для «положить сверх» это и нужно.
  */
 export function nextKey(current: string): string {
-  const lastDigit = DIGITS.indexOf(current[current.length - 1])
+  const lastChar = current[current.length - 1]
+  const lastDigit = DIGITS.indexOf(lastChar)
+
+  // Символ вне DIGITS: ключ неканонический, его значение по системе счисления неизвестно.
+  // Увеличить такой разряд нельзя — индекс символа в DIGITS равен -1, и результат оказался
+  // бы меньше исходного («_» → «0»), то есть новая фигура легла бы под существующую.
+  // Поэтому разряд не трогаем, а дописываем единицу: такой ключ всегда больше исходного.
+  if (lastDigit < 0) {
+    return current + '1'
+  }
 
   if (lastDigit < DIGITS.length - 1) {
     return current.slice(0, -1) + DIGITS[lastDigit + 1]

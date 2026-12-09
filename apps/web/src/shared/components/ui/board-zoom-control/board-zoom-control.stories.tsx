@@ -9,7 +9,7 @@ function ZoomDemo({ disabled = false }: { disabled?: boolean }) {
       zoomPercent={zoomPercent}
       onZoomIn={() => setZoomPercent((value) => Math.min(value + 25, 200))}
       onZoomOut={() => setZoomPercent((value) => Math.max(value - 25, 25))}
-      onFitAll={() => setZoomPercent(75)}
+      onResetScale={() => setZoomPercent(100)}
       canZoomIn={zoomPercent < 200}
       canZoomOut={zoomPercent > 25}
       disabled={disabled}
@@ -24,7 +24,7 @@ const meta = {
     zoomPercent: 100,
     onZoomIn: () => undefined,
     onZoomOut: () => undefined,
-    onFitAll: () => undefined,
+    onResetScale: () => undefined,
   },
 } satisfies Meta<typeof BoardZoomControl>
 

@@ -7,16 +7,16 @@ export interface Camera {
 }
 
 interface CanvasState {
-  // shapes: Shape[]
   camera: Camera
-
+  target: Camera
   setCamera: (camera: Camera) => void
+  setTarget: (target: Camera) => void
 }
 
 export const useCanvasStore = create<CanvasState>((set) => ({
-  shapes: [],
   camera: { x: 0, y: 0, scale: 1 },
-  selectedIds: [],
+  target: { x: 0, y: 0, scale: 1 },
 
-  setCamera: (camera) => set({ camera }),
+  setCamera: (camera) => set({ camera, target: camera }),
+  setTarget: (target) => set({ target }),
 }))

@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react'
+﻿import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { useCanvasStore } from '@/entities/canvas'
+import { cameraController, useCanvasStore } from '@/entities/canvas'
 import { useElementsStore } from '@/entities/element'
 import { i18n } from '@/shared/lib/i18n'
 import { Board } from './board'
@@ -58,7 +58,11 @@ beforeAll(async () => {
 
 describe('Board', () => {
   beforeEach(() => {
-    useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 } })
+    cameraController.cancel()
+    useCanvasStore.setState({
+      camera: { x: 0, y: 0, scale: 1 },
+      target: { x: 0, y: 0, scale: 1 },
+    })
     useElementsStore.setState({ elements: [] })
   })
 
@@ -85,6 +89,64 @@ describe('Board', () => {
     await user.click(screen.getByRole('button', { name: 'Увеличить масштаб' }))
 
     expect(screen.getByText('125%')).toBeInTheDocument()
+  })
+
+  test('уменьшает масштаб кнопкой', async () => {
+    const user = userEvent.setup()
+    useCanvasStore.setState({
+      camera: { x: 0, y: 0, scale: 2 },
+      target: { x: 0, y: 0, scale: 2 },
+    })
+    render(<Board />)
+
+    await user.click(screen.getByRole('button', { name: 'Уменьшить масштаб' }))
+
+    expect(screen.getByText('175%')).toBeInTheDocument()
+  })
+
+  test('сбрасывает масштаб кнопкой', async () => {
+    const user = userEvent.setup()
+    useCanvasStore.setState({
+      camera: { x: 0, y: 0, scale: 2 },
+      target: { x: 0, y: 0, scale: 2 },
+    })
+    render(<Board />)
+
+    await user.click(screen.getByRole('button', { name: 'Сбросить масштаб' }))
+
+    expect(screen.getByText('100%')).toBeInTheDocument()
+  })
+
+  test('на нижней границе масштаба доступно только увеличение', async () => {
+    const user = userEvent.setup()
+    useCanvasStore.setState({
+      camera: { x: 0, y: 0, scale: 0.1 },
+      target: { x: 0, y: 0, scale: 0.1 },
+    })
+    render(<Board />)
+
+    expect(screen.getByRole('button', { name: 'Уменьшить масштаб' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Увеличить масштаб' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Увеличить масштаб' }))
+
+    expect(screen.getByText('35%')).toBeInTheDocument()
+  })
+
+  test('на верхней границе масштаба доступно только уменьшение', async () => {
+    const user = userEvent.setup()
+    useCanvasStore.setState({
+      camera: { x: 0, y: 0, scale: 5 },
+      target: { x: 0, y: 0, scale: 5 },
+    })
+    render(<Board />)
+
+    expect(screen.getByRole('button', { name: 'Увеличить масштаб' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Уменьшить масштаб' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Уменьшить масштаб' }))
+
+    expect(screen.getByText('475%')).toBeInTheDocument()
   })
 
   test('создаёт фигуру по клику на холст', async () => {

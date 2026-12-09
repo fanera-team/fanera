@@ -9,7 +9,10 @@ import { useCreateShape } from './useCreateShape'
 describe('useCreateShape', () => {
   beforeEach(() => {
     useElementsStore.setState({ elements: [] })
-    useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 } })
+    useCanvasStore.setState({
+      camera: { x: 0, y: 0, scale: 1 },
+      target: { x: 0, y: 0, scale: 1 },
+    })
   })
 
   test('creates rectangle shape on canvas click', () => {
@@ -82,6 +85,37 @@ describe('useCreateShape', () => {
     const [element] = useElementsStore.getState().elements
     expect(element.x).toBe(120)
     expect(element.y).toBe(110)
+  })
+
+  test('creates element by the actual camera while its write is pending', () => {
+    useCanvasStore.getState().setTarget({ x: 100, y: 50, scale: 2 })
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }))
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 340, y: 270 })
+    })
+
+    const [element] = useElementsStore.getState().elements
+    expect(element.x).toBe(120)
+    expect(element.y).toBe(110)
+  })
+
+  test('creates element above an element with a key outside the digit alphabet', () => {
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }))
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+
+    const [element] = useElementsStore.getState().elements
+    useElementsStore.setState({ elements: [{ ...element, z: '_' }] })
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 400, y: 400 })
+    })
+
+    const [, second] = useElementsStore.getState().elements
+    expect(second.z > '_').toBe(true)
   })
 
   test.each(['select', 'sticky', 'text', 'arrow'] as const)(

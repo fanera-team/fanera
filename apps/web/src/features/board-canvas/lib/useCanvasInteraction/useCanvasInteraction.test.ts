@@ -4,7 +4,7 @@ import type { KonvaEventObject } from 'konva/lib/Node'
 import type { Layer as LayerType } from 'konva/lib/Layer'
 import type { Vector2d } from 'konva/lib/types'
 import type { RefObject } from 'react'
-import { useCanvasStore } from '@/entities/canvas'
+import { cameraController, useCanvasStore } from '@/entities/canvas'
 import { useCanvasInteraction } from './useCanvasInteraction'
 
 interface EventOptions {
@@ -29,23 +29,26 @@ function createEvent<E extends MouseEvent | WheelEvent>({
 }
 
 function createLayerRef(position: Vector2d = { x: 0, y: 0 }) {
-  const setPosition = vi.fn()
+  const position_ = vi.fn()
+  const scale = vi.fn()
   const batchDraw = vi.fn()
   const getPosition = vi.fn(() => position)
   const layerRef = {
-    current: { setPosition, batchDraw, getPosition },
+    current: { position: position_, scale, batchDraw, getPosition },
   } as unknown as RefObject<LayerType | null>
 
-  return { layerRef, setPosition, batchDraw, getPosition }
+  return { layerRef, position: position_, scale, batchDraw, getPosition }
 }
 
 describe('useCanvasInteraction', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 } })
+    cameraController.cancel()
+    useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 }, target: { x: 0, y: 0, scale: 1 } })
   })
 
   afterEach(() => {
+    cameraController.cancel()
     vi.useRealTimers()
   })
 
@@ -67,19 +70,19 @@ describe('useCanvasInteraction', () => {
   })
 
   test('does not move the camera while the pointer is not pressed', () => {
-    const { layerRef, setPosition } = createLayerRef()
+    const { layerRef, position } = createLayerRef()
     const { result } = renderHook(() => useCanvasInteraction({ layerRef }))
 
     act(() => {
       result.current.handlers.onMouseMove?.(createEvent({ pointer: { x: 200, y: 200 } }))
     })
 
-    expect(setPosition).not.toHaveBeenCalled()
+    expect(position).not.toHaveBeenCalled()
     expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, scale: 1 })
   })
 
   test('moves the camera while dragging and commits it on mouse up', () => {
-    const { layerRef, setPosition } = createLayerRef({ x: 40, y: 20 })
+    const { layerRef } = createLayerRef({ x: 40, y: 20 })
     const { result } = renderHook(() => useCanvasInteraction({ layerRef }))
 
     act(() => {
@@ -89,7 +92,7 @@ describe('useCanvasInteraction', () => {
       result.current.handlers.onMouseMove?.(createEvent({ button: 1, pointer: { x: 140, y: 120 } }))
     })
 
-    expect(setPosition).toHaveBeenCalledWith({ x: 40, y: 20 })
+    expect(useCanvasStore.getState().target).toEqual({ x: 40, y: 20, scale: 1 })
 
     act(() => {
       result.current.handlers.onMouseUp?.(createEvent({ button: 1 }))
@@ -114,6 +117,83 @@ describe('useCanvasInteraction', () => {
     })
 
     expect(useCanvasStore.getState().camera.scale).toBeCloseTo(1.1)
+  })
+
+  test('accumulates the zoom of several wheel events inside one interval', () => {
+    const { layerRef } = createLayerRef()
+    const { result } = renderHook(() => useCanvasInteraction({ layerRef }))
+
+    act(() => {
+      result.current.handlers.onWheel?.(createEvent({ deltaY: -100, pointer: { x: 50, y: 50 } }))
+    })
+    act(() => {
+      result.current.handlers.onWheel?.(createEvent({ deltaY: -100, pointer: { x: 50, y: 50 } }))
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(30)
+    })
+
+    expect(useCanvasStore.getState().camera.scale).toBeCloseTo(1.21)
+  })
+
+  test('keeps the scale when the wheel has no vertical movement', () => {
+    const { layerRef } = createLayerRef()
+    const { result } = renderHook(() => useCanvasInteraction({ layerRef }))
+
+    act(() => {
+      result.current.handlers.onWheel?.(createEvent({ deltaY: 0, pointer: { x: 50, y: 50 } }))
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(30)
+    })
+
+    expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, scale: 1 })
+  })
+
+  test('zooms from the panned position, not from the camera before the pan', () => {
+    const { layerRef } = createLayerRef()
+    const { result } = renderHook(() => useCanvasInteraction({ layerRef }))
+
+    act(() => {
+      result.current.handlers.onMouseDown?.(createEvent({ button: 1, pointer: { x: 100, y: 100 } }))
+    })
+    act(() => {
+      result.current.handlers.onMouseMove?.(createEvent({ button: 1, pointer: { x: 200, y: 100 } }))
+    })
+    act(() => {
+      result.current.handlers.onWheel?.(createEvent({ deltaY: -100, pointer: { x: 200, y: 100 } }))
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(30)
+    })
+
+    expect(useCanvasStore.getState().camera.x).toBeCloseTo(90)
+  })
+
+  test('keeps the zoom when the pan ends before the throttle delay', () => {
+    const { layerRef } = createLayerRef()
+    const { result } = renderHook(() => useCanvasInteraction({ layerRef }))
+
+    act(() => {
+      result.current.handlers.onMouseDown?.(createEvent({ button: 1, pointer: { x: 100, y: 100 } }))
+    })
+    act(() => {
+      result.current.handlers.onMouseMove?.(createEvent({ button: 1, pointer: { x: 200, y: 100 } }))
+    })
+    act(() => {
+      result.current.handlers.onWheel?.(createEvent({ deltaY: -100, pointer: { x: 200, y: 100 } }))
+    })
+    act(() => {
+      result.current.handlers.onMouseUp?.(createEvent({ button: 1 }))
+    })
+
+    const { camera } = useCanvasStore.getState()
+    expect(camera.x).toBeCloseTo(90)
+    expect(camera.y).toBeCloseTo(-10)
+    expect(camera.scale).toBeCloseTo(1.1)
   })
 
   test('ignores the wheel when the pointer position is unknown', () => {

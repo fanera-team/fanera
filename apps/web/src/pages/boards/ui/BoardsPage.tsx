@@ -1,7 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { routes } from '@/shared/config/routes'
+import { boardPath } from '@/shared/config/routes'
 import { Button } from '@/shared/components/ui'
+
+// Каталога досок ещё нет, поэтому кнопка ведёт на демо-доску. Когда появится список,
+// здесь будет id выбранной доски.
+const DEMO_BOARD_ID = 'demo'
 
 export function BoardsPage() {
   const { t } = useTranslation('ui')
@@ -9,8 +13,12 @@ export function BoardsPage() {
 
   return (
     <div className="gap-4 p-4 md:p-6 flex flex-col">
-      <h1 className="text-foreground text-2xl font-semibold">{t('auth.boardsPlaceholder')}</h1>
-      <Button variant="secondary" className="w-fit" onClick={() => navigate(routes.board)}>
+      <h1 className="text-foreground text-2xl font-semibold">{t('boards.title')}</h1>
+      <Button
+        variant="secondary"
+        className="w-fit"
+        onClick={() => navigate(boardPath(DEMO_BOARD_ID))}
+      >
         {t('boards.openBoard')}
       </Button>
     </div>

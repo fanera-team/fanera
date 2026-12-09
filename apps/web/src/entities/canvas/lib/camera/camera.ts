@@ -30,6 +30,7 @@ export function zoomCameraToMiddle(
 }
 
 export function zoomCameraByWheel(scale: number, deltaY: number): number {
+  if (deltaY === 0) return scale
   const direction = deltaY > 0 ? -1 : 1
 
   const newScale =

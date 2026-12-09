@@ -52,13 +52,11 @@
     "boardHint": "Board controls. The canvas with shapes is on the board page."
   },
   "boards": {
+    "title": "Boards",
     "openBoard": "Open board"
   },
   "workspaces": {
     "title": "Workspaces"
-  },
-  "boards": {
-    "title": "Boards"
   },
   "notFound": {
     "title": "Page not found"
@@ -89,7 +87,7 @@
       "label": "Board zoom",
       "out": "Zoom out",
       "in": "Zoom in",
-      "fitAll": "Fit all"
+      "resetScale": "Reset scale"
     },
     "saveStatus": {
       "saved": "Saved",

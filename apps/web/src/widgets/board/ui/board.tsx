@@ -6,6 +6,7 @@ import {
   CAMERA_BUTTON_ZOOM_STEP,
   CAMERA_DEFAULT_ZOOM,
   CAMERA_ZOOM_CONFIG,
+  cameraController,
   getClampedScale,
   useCanvasStore,
   zoomCameraToMiddle,
@@ -32,7 +33,7 @@ export function Board({ className }: BoardProps) {
 
   const canvasContainer = useRef<HTMLDivElement>(null)
   const containerSize = useResizeObserver(canvasContainer)
-  const { camera, setCamera } = useCanvasStore()
+  const camera = useCanvasStore((state) => state.camera)
   const { handleCanvasClick } = useCreateShape({ activeTool, color })
 
   useBoardToolShortcuts({
@@ -41,12 +42,16 @@ export function Board({ className }: BoardProps) {
     disabledTools: DISABLED_TOOLS,
   })
 
+  function zoomBy(step: number) {
+    zoomTo(cameraController.getTarget().scale + step)
+  }
+
   function zoomTo(scale: number) {
     if (!containerSize.width || !containerSize.height) return
 
-    setCamera(
+    cameraController.commit(
       zoomCameraToMiddle(
-        camera,
+        cameraController.getTarget(),
         { width: containerSize.width, height: containerSize.height },
         getClampedScale(scale),
       ),
@@ -80,9 +85,9 @@ export function Board({ className }: BoardProps) {
           />
           <BoardZoomControl
             zoomPercent={Math.round(camera.scale * 100)}
-            onZoomIn={() => zoomTo(camera.scale + CAMERA_BUTTON_ZOOM_STEP)}
-            onZoomOut={() => zoomTo(camera.scale - CAMERA_BUTTON_ZOOM_STEP)}
-            onFitAll={() => zoomTo(CAMERA_DEFAULT_ZOOM)}
+            onZoomIn={() => zoomBy(CAMERA_BUTTON_ZOOM_STEP)}
+            onZoomOut={() => zoomBy(-CAMERA_BUTTON_ZOOM_STEP)}
+            onResetScale={() => zoomTo(CAMERA_DEFAULT_ZOOM)}
             canZoomIn={camera.scale < CAMERA_ZOOM_CONFIG.max}
             canZoomOut={camera.scale > CAMERA_ZOOM_CONFIG.min}
             className="pointer-events-auto"

@@ -1,13 +1,17 @@
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { Vector2d } from 'konva/lib/types'
-import { panCameraToPointer, zoomCameraByWheel, zoomCameraToPointer } from '@/entities/canvas'
+import {
+  cameraController,
+  panCameraToPointer,
+  zoomCameraByWheel,
+  zoomCameraToPointer,
+} from '@/entities/canvas'
 import type { Layer as LayerType } from 'konva/lib/Layer'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { KonvaNodeEvents } from 'react-konva'
 import { useCanvasStore, type Camera } from '@/entities/canvas'
 import { getPointerPosition } from '../pointer/pointer'
-import { throttle } from '@/shared/lib/throttle'
-import { CAMERA_THROTTLE_MS, CAMERA_THROTTLE_OPTIONS, PAN_MOUSE_BUTTON } from '../../config/camera'
+import { PAN_MOUSE_BUTTON } from '../../config/camera'
 
 type UseCanvasInteractionReturn = {
   camera: Camera
@@ -22,39 +26,42 @@ interface UseCanvasInteractionParams {
   layerRef: RefObject<LayerType | null>
 }
 
+function applyLayer(layer: LayerType | null, camera: Camera) {
+  if (!layer) return
+
+  layer.position({ x: camera.x, y: camera.y })
+  layer.scale({ x: camera.scale, y: camera.scale })
+  layer.batchDraw()
+}
+
 export function useCanvasInteraction({
   layerRef,
 }: UseCanvasInteractionParams): UseCanvasInteractionReturn {
   const camera = useCanvasStore((state) => state.camera)
-  const setCamera = useCanvasStore((state) => state.setCamera)
 
   const [isPanning, setIsPanning] = useState(false)
-  const dragStart = useRef<Vector2d>({ x: 0, y: 0 })
-  const cameraStart = useRef<Camera>({ x: 0, y: 0, scale: 1 })
-
-  const throttledSetCamera = useMemo(
-    () => throttle(setCamera, CAMERA_THROTTLE_MS, CAMERA_THROTTLE_OPTIONS),
-    [setCamera],
-  )
+  const lastPointer = useRef<Vector2d | null>(null)
 
   useEffect(() => {
-    return () => throttledSetCamera.cancel()
-  }, [throttledSetCamera])
+    return () => cameraController.cancel()
+  }, [])
 
-  const handleMouseDown = useCallback(
-    (e: KonvaEventObject<MouseEvent>) => {
-      const pointerPos = getPointerPosition(e)
-      if (!pointerPos) return
+  useEffect(() => {
+    if (!isPanning) return
 
-      const isMiddleButton = e.evt.button === PAN_MOUSE_BUTTON
-      if (!isMiddleButton) return
+    applyLayer(layerRef.current, cameraController.getTarget())
+  })
 
-      setIsPanning(true)
-      dragStart.current = pointerPos
-      cameraStart.current = { ...camera }
-    },
-    [camera],
-  )
+  const handleMouseDown = useCallback((e: KonvaEventObject<MouseEvent>) => {
+    const pointerPos = getPointerPosition(e)
+    if (!pointerPos) return
+
+    const isMiddleButton = e.evt.button === PAN_MOUSE_BUTTON
+    if (!isMiddleButton) return
+
+    setIsPanning(true)
+    lastPointer.current = pointerPos
+  }, [])
 
   const handleMouseMove = useCallback(
     (e: KonvaEventObject<MouseEvent>) => {
@@ -63,10 +70,15 @@ export function useCanvasInteraction({
       const pointerPos = getPointerPosition(e)
       if (!pointerPos) return
 
-      const pannedCamera = panCameraToPointer(cameraStart.current, dragStart.current, pointerPos)
+      const previousPointer = lastPointer.current
+      if (!previousPointer) return
 
-      layerRef.current?.setPosition({ x: pannedCamera.x, y: pannedCamera.y })
-      layerRef.current?.batchDraw()
+      const target = cameraController.getTarget()
+      const pannedCamera = panCameraToPointer(target, previousPointer, pointerPos)
+
+      cameraController.setTarget(pannedCamera)
+      applyLayer(layerRef.current, pannedCamera)
+      lastPointer.current = pointerPos
     },
     [isPanning, layerRef],
   )
@@ -75,26 +87,24 @@ export function useCanvasInteraction({
     if (!isPanning) return
 
     setIsPanning(false)
-    throttledSetCamera.flush()
-    setCamera({
-      ...camera,
-      ...layerRef.current?.getPosition(),
-    })
-  }, [camera, isPanning, layerRef, setCamera, throttledSetCamera])
+    lastPointer.current = null
+    cameraController.commit(cameraController.getTarget())
+  }, [isPanning])
 
-  const wheelHandle = useCallback(
-    (e: KonvaEventObject<WheelEvent>) => {
-      e.evt.preventDefault()
+  const wheelHandle = useCallback((e: KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault()
 
-      const pointerPos = getPointerPosition(e)
-      if (!pointerPos) return
+    const pointerPos = getPointerPosition(e)
+    if (!pointerPos) return
 
-      const newScale = zoomCameraByWheel(camera.scale, e.evt.deltaY)
+    const target = cameraController.getTarget()
+    const newScale = zoomCameraByWheel(target.scale, e.evt.deltaY)
 
-      throttledSetCamera(zoomCameraToPointer(camera, pointerPos, newScale))
-    },
-    [camera, throttledSetCamera],
-  )
+    if (newScale === target.scale) return
+
+    cameraController.schedule(zoomCameraToPointer(target, pointerPos, newScale))
+    lastPointer.current = pointerPos
+  }, [])
 
   const handleMouseLeave = handleMouseUp
 

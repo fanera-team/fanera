@@ -29,7 +29,7 @@ export function BoardControlsShowcase() {
           zoomPercent={zoomPercent}
           onZoomIn={() => setZoomPercent((percent) => percent + 25)}
           onZoomOut={() => setZoomPercent((percent) => Math.max(percent - 25, 25))}
-          onFitAll={() => setZoomPercent(100)}
+          onResetScale={() => setZoomPercent(100)}
         />
       </div>
     </section>

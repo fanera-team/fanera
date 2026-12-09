@@ -2,6 +2,7 @@ import type { Camera } from '@/entities/canvas'
 import {
   getClampedScale,
   panCameraToPointer,
+  zoomCameraByWheel,
   zoomCameraToMiddle,
   zoomCameraToPointer,
 } from './camera'
@@ -39,6 +40,58 @@ describe('camera coordinates after zoom', () => {
       y: 675,
       scale: 1.25,
     })
+  })
+
+  test('zoomCameraToPointer keeps the point under the pointer in place', () => {
+    const camera: Camera = {
+      scale: 2,
+      x: 100,
+      y: 50,
+    }
+    const pointer: Vector2d = {
+      x: 300,
+      y: 150,
+    }
+
+    const zoomed = zoomCameraToPointer(camera, pointer, 4)
+
+    expect(zoomed).toEqual({ x: -100, y: -50, scale: 4 })
+  })
+
+  test('zoomCameraToMiddle keeps the point in the middle in place', () => {
+    const camera: Camera = {
+      scale: 2,
+      x: 100,
+      y: 50,
+    }
+    const containerSize = {
+      width: 600,
+      height: 300,
+    }
+
+    const zoomed = zoomCameraToMiddle(camera, containerSize, 4)
+
+    expect(zoomed).toEqual({ x: -100, y: -50, scale: 4 })
+  })
+})
+
+describe('scale after the wheel', () => {
+  test('zooms in when the wheel scrolls up', () => {
+    expect(zoomCameraByWheel(1, -100)).toBeCloseTo(1.1)
+  })
+
+  test('zooms out when the wheel scrolls down', () => {
+    expect(zoomCameraByWheel(1, 100)).toBeCloseTo(1 / 1.1)
+  })
+
+  test('keeps the scale when there is no vertical movement', () => {
+    expect(zoomCameraByWheel(1, 0)).toBe(1)
+    expect(zoomCameraByWheel(2.5, 0)).toBe(2.5)
+  })
+
+  test('keeps the scale inside the allowed range', () => {
+    expect(zoomCameraByWheel(CAMERA_ZOOM_CONFIG.max, -100)).toBe(CAMERA_ZOOM_CONFIG.max)
+    expect(zoomCameraByWheel(CAMERA_ZOOM_CONFIG.min, 100)).toBe(CAMERA_ZOOM_CONFIG.min)
   })
 })
 

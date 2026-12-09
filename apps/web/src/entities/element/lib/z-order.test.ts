@@ -75,6 +75,12 @@ describe('nextKey', () => {
     expect(nextKey('z1') > 'z1').toBe(true)
   })
 
+  test('returns a key greater than a key outside the digit alphabet', () => {
+    expect(nextKey('_') > '_').toBe(true)
+    expect(nextKey(':') > ':').toBe(true)
+    expect(nextKey('{') > '{').toBe(true)
+  })
+
   test('keeps the keys of a board in order', () => {
     const keys = [generateKeyBetween(null, null)]
     for (let index = 0; index < 100; index += 1) {
@@ -106,5 +112,11 @@ describe('nextZKey', () => {
     const elements = [element('1'), element('2'), element('3')]
 
     expect(nextZKey(elements) > '3').toBe(true)
+  })
+
+  test('returns a key greater than a key outside the digit alphabet', () => {
+    const elements = [element('1'), element('_')]
+
+    expect(nextZKey(elements) > '_').toBe(true)
   })
 })

@@ -101,12 +101,12 @@ test('update size with throttle', async () => {
   expect(element).toHaveAttribute('data-height', '200')
 })
 
-test('disconnects observer on unmount', () => {
+test('disconnects observer on unmount', async () => {
   const { unmount, container } = render(<TestComponent throttleMs={0} />)
   const element = container.firstChild as HTMLElement
 
   triggerResize(element, { width: 100, height: 100 })
-  waitFor(() => expect(element).toHaveAttribute('data-width', '100'))
+  await waitFor(() => expect(element).toHaveAttribute('data-width', '100'))
 
   unmount()
 
