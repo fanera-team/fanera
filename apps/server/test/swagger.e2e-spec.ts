@@ -9,6 +9,7 @@ import { ApiHeader } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { PermissionService } from '../src/access/permission.service.js';
 import { ApiModule } from '../src/app/api.module.js';
 import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { Public } from '../src/common/decorators/public.decorator.js';
@@ -49,7 +50,12 @@ type OpenApiDocument = {
 };
 
 // Postgres и Redis не нужны: проверяем только сборку OpenAPI-документа.
+// Права подменяем, чтобы запрос дошёл до валидации, а не ушёл в БД за ролью.
 const prisma = { ping: vi.fn<() => Promise<void>>() };
+const permissions = {
+  getRole: vi.fn(async () => 'owner' as const),
+  getWorkspaceRole: vi.fn(async () => 'owner' as const),
+};
 const redis = {
   ping: vi.fn<() => Promise<void>>(),
   incrementWindow: vi.fn(async () => ({ count: 1, retryAfterSeconds: 60 })),
@@ -81,6 +87,8 @@ describe('Swagger (e2e)', () => {
     })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(PermissionService)
+      .useValue(permissions)
       .overrideProvider(RedisService)
       .useValue(redis)
       .compile();

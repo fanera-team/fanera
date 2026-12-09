@@ -20,8 +20,9 @@
 | Участник воркспейса | `WorkspaceMember` | — | связь «пользователь + воркспейс + роль» |
 | Приглашение в воркспейс | `WorkspaceInvite` | InviteLink | по email, живёт 7 дней |
 | Доска | `Board` | Canvas, Whiteboard, Page | **canvas** — это холст как вид на фронте (рендер, pan/zoom), в данных его нет |
-| Ссылка-приглашение на доску | `ShareLink` | Invite, InviteLink | по ссылке, роль `editor` или `viewer`. Не путать с `WorkspaceInvite` |
+| Ссылка-приглашение на доску | `ShareLink` | Invite, InviteLink, `BoardShareLink` | по ссылке, роль `editor` или `viewer`; таблица `board_share_links`. Не путать с `WorkspaceInvite` |
 | Участник доски | `BoardMember` | Collaborator | явная роль на доске |
+| Вход по ссылке на доску | `BoardLinkMember` | — | связь «пользователь + ссылка + доска»; роль берётся из `ShareLink` |
 | Роль | `Role`: `owner` · `editor` · `viewer` | admin, member, guest, reader | итоговая роль — самая сильная из ролей в воркспейсе, на доске и по ссылке. Роли `commenter` нет: комментировать может и viewer (Р-50) |
 | Документ доски | `BoardDocument` | BoardState, Data | Y.Doc со всеми элементами. Хранится в collab DB |
 | Элемент | `Element` | Shape, Node, Item, Object, Widget | любой объект на доске. **Shape** — один из типов элемента, а не синоним |

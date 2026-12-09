@@ -65,7 +65,7 @@ src/
   users/
   workspaces/
   boards/          # каталог, CRUD, корзина, поиск
-  access/          # PermissionService: итоговая роль = max(ws, board, links); кэш; perm:changed; перепроверка раз в 30 с
+  access/          # PermissionService: итоговая роль = max(ws, board, links). HTTP-guard — сейчас; кэш, perm:changed и WS-проверки — T2-06/T2-12
   sharing/         # board_members, ссылки-приглашения
   collab/          # gateway, документы в памяти, запись лога правок, awareness
   history/         # версии, восстановление
@@ -102,7 +102,7 @@ src/boards/
 | Папка | Что там | Сейчас | Что появится |
 |---|---|---|---|
 | `apps/web` | фронтенд: SPA на React + Vite, TypeScript, Tailwind (Р-65) | каркас из шаблона Vite | каталог, холст, страница доски (T1-10, T2-05, T2-13). Как фронт работает с бэком — [frontend.md](../frontend.md) |
-| `apps/server` | бэкенд: NestJS 12 (ESM, Express, Zod, Vitest) — все три роли из одного кода | три точки входа `main.api.ts` / `main.collab.ts` / `main.worker.ts`, общий старт в `bootstrap.ts`, конфиг через Zod в `core/`, `GET /health` и `GET /metrics` у каждой роли, префикс REST `/api`, Swagger на `/api/docs` | Prisma (T1-05), модули фич из списка выше |
+| `apps/server` | бэкенд: NestJS 12 (ESM, Express, Zod, Vitest) — все три роли из одного кода | три точки входа `main.api.ts` / `main.collab.ts` / `main.worker.ts`, общий старт в `bootstrap.ts`, конфиг через Zod в `core/`, `GET /health` и `GET /metrics` у каждой роли, префикс REST `/api`, Swagger на `/api/docs`, Prisma 7, auth/users/workspaces, `access` с HTTP-guard; `boards` — контракт и заглушки | остальные модули фич из списка выше: `collab`, `history`, `comments`, `files`, `ai`, `notifications`, `sharing` |
 | `packages/contracts` | общие для фронта и бэка Zod-схемы и типы: REST, события сокета, модель элемента доски | схемы REST первого сценария и `Problem Details` в [`@fanera/contracts`](../../../packages/contracts/README.md), пакет подключён к серверу | подключение потребителей на фронте (T1-09) и расширение пакета по [rest_api.yml](../api/rest_api.yml) и [websocket.md](../api/websocket.md) |
 | `packages/i18n` | общие переводы интерфейса (`ru` и `en`) | JSON-файлы по неймспейсам; фронт импортирует через `@fanera/i18n` | новые ключи по мере фич; правила — [i18n.md](../i18n.md) |
 | `docs/system-design` | эта документация | есть | обновляем вместе с решениями ([decisions.md](../decisions.md)) |
