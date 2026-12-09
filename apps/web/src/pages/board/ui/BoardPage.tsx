@@ -18,7 +18,9 @@ export function BoardPage() {
   }
 
   return (
-    <div className="bg-canvas relative h-full min-h-[480px] w-full">
+    <main className="bg-canvas relative h-dvh w-full">
+      <h1 className="sr-only">{t('board.title')}</h1>
+
       <Board className="inset-0 absolute" />
 
       <div className="inset-x-0 top-20 p-4 pointer-events-none absolute flex justify-center">
@@ -31,6 +33,6 @@ export function BoardPage() {
           {t('board.create5000')}
         </Button>
       </div>
-    </div>
+    </main>
   )
 }
