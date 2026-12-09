@@ -3,13 +3,25 @@ import {
   uuidSchema,
   workspaceListSchema,
   workspaceMemberListSchema,
+  workspaceMemberSchema,
   workspaceSchema,
+  updateMemberRoleSchema,
   type CreateWorkspaceBody,
   type Workspace,
   type WorkspaceList,
   type WorkspaceMemberList,
+  type WorkspaceMember,
+  type UpdateMemberRole,
 } from '@fanera/contracts';
-import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiHeader,
@@ -79,5 +91,24 @@ export class WorkspacesController {
     const idempotencyKey = parseIdempotencyKey(header);
 
     return this.workspaces.create(user.id, body, idempotencyKey);
+  }
+
+  @Patch(':workspaceId/members/:userId')
+  @RequireRole({ workspace: 'owner' })
+  @ApiOperation({
+    summary: 'Изменить роль участника (owner)',
+  })
+  @ApiOkResponse({
+    description:
+      'открытые сокеты участника получают `board:permission-changed`',
+    standardSchema: workspaceMemberSchema,
+  })
+  @ApiErrors(403, 404, 409, 422)
+  updateRole(
+    @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
+    @Param('userId', { schema: uuidSchema }) userId: string,
+    @Body({ schema: updateMemberRoleSchema }) body: UpdateMemberRole,
+  ): Promise<WorkspaceMember> {
+    return this.workspaces.changeRole(workspaceId, userId, body.role);
   }
 }

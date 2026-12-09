@@ -4,8 +4,15 @@ import {
   type CreateWorkspaceBody,
   type Workspace,
   type WorkspaceList,
+  Role,
+  WorkspaceMember,
 } from '@fanera/contracts';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { IdempotencyService } from '../common/idempotency/idempotency.service.js';
 import { toWorkspace, toWorkspaceMember } from './workspaces.mapper.js';
 import { WorkspacesRepository } from './workspaces.repository.js';
@@ -55,5 +62,22 @@ export class WorkspacesService {
         return toWorkspace(workspace, membership.role);
       },
     );
+  }
+
+  async changeRole(
+    workspaceId: string,
+    userId: string,
+    role: Role,
+  ): Promise<WorkspaceMember> {
+    const ownerId = await this.workspaces.findOwnerIdByWorkspaceId(workspaceId);
+
+    if (ownerId === null) throw new NotFoundException();
+    if (ownerId === userId) throw new ConflictException();
+
+    const row = await this.workspaces.updateRole(workspaceId, userId, role);
+
+    if (!row) throw new NotFoundException();
+
+    return toWorkspaceMember(row);
   }
 }

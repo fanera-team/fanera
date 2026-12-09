@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../infra/prisma/prisma.service.js';
+import type { Role } from '@fanera/contracts';
 
 @Injectable()
 export class WorkspacesRepository {
@@ -21,7 +22,6 @@ export class WorkspacesRepository {
     return this.prisma.workspaceMember.findMany({
       where: { workspaceId, workspace: { deletedAt: null } },
       select: {
-        userId: true,
         user: {
           select: {
             id: true,
@@ -56,5 +56,31 @@ export class WorkspacesRepository {
     });
 
     return { workspace, membership };
+  }
+
+  async findOwnerIdByWorkspaceId(workspaceId: string): Promise<string | null> {
+    const workspace = await this.prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { ownerId: true },
+    });
+
+    return workspace?.ownerId ?? null;
+  }
+
+  async updateRole(workspaceId: string, userId: string, role: Role) {
+    const member = await this.prisma.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId } },
+    });
+
+    if (!member) return null;
+
+    return this.prisma.workspaceMember.update({
+      where: { workspaceId_userId: { workspaceId, userId } },
+      data: { role },
+      select: {
+        role: true,
+        user: { select: { id: true, name: true } },
+      },
+    });
   }
 }

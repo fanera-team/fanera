@@ -153,6 +153,13 @@ describe('Swagger (e2e)', () => {
       'Workspaces',
       [401, 404, 422],
     ],
+    [
+      'patch',
+      '/api/workspaces/{workspaceId}/members/{userId}',
+      200,
+      'Workspaces',
+      [401, 403, 404, 409, 422],
+    ],
   ] as const)(
     '%s %s описывает успешный ответ и ошибки Problem',
     (method, path, status, tag, errors) => {
@@ -472,6 +479,55 @@ describe('Swagger (e2e)', () => {
         source: {
           type: 'string',
           enum: ['workspace', 'board', 'link'],
+        },
+      },
+    });
+  });
+
+  it('смена роли участника описана: два UUID в пути, тело с role и ответ Member', () => {
+    const operation = op(
+      'patch',
+      '/api/workspaces/{workspaceId}/members/{userId}',
+    );
+
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+        expect.objectContaining({
+          in: 'path',
+          name: 'userId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    expect(operation.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['role'],
+            additionalProperties: false,
+            properties: {
+              role: { $ref: '#/components/schemas/Role' },
+            },
+          },
+        },
+      },
+    });
+
+    // PATCH по контракту отвечает 200 и обновлённым Member, а не 201.
+    expect(operation.responses['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Member' },
         },
       },
     });

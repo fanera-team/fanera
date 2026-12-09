@@ -46,3 +46,7 @@ export const workspaceMemberListSchema = z.strictObject({
 })
 
 export type WorkspaceMemberList = z.infer<typeof workspaceMemberListSchema>
+
+export const updateMemberRoleSchema = z.strictObject({ role: roleSchema })
+
+export type UpdateMemberRole = z.infer<typeof updateMemberRoleSchema>

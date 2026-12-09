@@ -1,4 +1,8 @@
-import { workspaceMemberListSchema, workspaceSchema } from '@fanera/contracts';
+import {
+  workspaceMemberListSchema,
+  workspaceMemberSchema,
+  workspaceSchema,
+} from '@fanera/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
@@ -405,6 +409,171 @@ describe('Workspaces (e2e)', () => {
       expect(response.body).toMatchObject({
         code: 'VALIDATION_ERROR',
         errors: [{ field: 'workspaceId' }],
+      });
+    });
+
+    describe('Смена роли (PATCH)', () => {
+      function patchMember(
+        authorization: string,
+        workspaceId: string,
+        userId: string,
+        body: object,
+      ) {
+        return request(app.getHttpServer())
+          .patch(`/api/workspaces/${workspaceId}/members/${userId}`)
+          .set('Authorization', authorization)
+          .send(body);
+      }
+
+      async function addMember(
+        workspaceId: string,
+        userId: string,
+        role: 'viewer' | 'editor' | 'owner',
+      ) {
+        return prisma.workspaceMember.create({
+          data: { workspaceId, userId, role },
+        });
+      }
+
+      it('owner меняет роль участника, и список это показывает', async () => {
+        const owner = await createUser('Owner');
+        const member = await createUser('Member');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, member.id, 'viewer');
+
+        const response = await patchMember(
+          owner.authorization,
+          workspace.id,
+          member.id,
+          { role: 'editor' },
+        ).expect(200);
+
+        // Тело ответа — ровно Member из контракта, без полей строки БД.
+        expect(workspaceMemberSchema.parse(response.body)).toEqual({
+          user: { id: member.id, name: 'Member', avatarUrl: null },
+          role: 'editor',
+          source: 'workspace',
+        });
+
+        const list = await getMembers(owner.authorization, workspace.id).expect(
+          200,
+        );
+        const parsed = workspaceMemberListSchema.parse(list.body);
+        expect(parsed.items).toContainEqual({
+          user: { id: member.id, name: 'Member', avatarUrl: null },
+          role: 'editor',
+          source: 'workspace',
+        });
+      });
+
+      it('editor не может менять роли, в том числе назначать owner', async () => {
+        const owner = await createUser('Owner');
+        const editor = await createUser('Editor');
+        const victim = await createUser('Victim');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, editor.id, 'editor');
+        await addMember(workspace.id, victim.id, 'viewer');
+
+        await patchMember(editor.authorization, workspace.id, victim.id, {
+          role: 'owner',
+        }).expect(403);
+
+        // Даже на роль, которую editor «вроде бы может»: менять роли — только owner.
+        await patchMember(editor.authorization, workspace.id, victim.id, {
+          role: 'editor',
+        }).expect(403);
+
+        const unchanged = await prisma.workspaceMember.findUnique({
+          where: {
+            workspaceId_userId: {
+              workspaceId: workspace.id,
+              userId: victim.id,
+            },
+          },
+        });
+        expect(unchanged?.role).toBe('viewer');
+      });
+
+      it('не даёт понизить владельца воркспейса', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await patchMember(owner.authorization, workspace.id, owner.id, {
+          role: 'editor',
+        }).expect(409);
+
+        const unchanged = await prisma.workspaceMember.findUnique({
+          where: {
+            workspaceId_userId: { workspaceId: workspace.id, userId: owner.id },
+          },
+        });
+        // owner_id в workspaces и role в workspace_members не должны разъехаться.
+        expect(unchanged?.role).toBe('owner');
+      });
+
+      it('не даёт изменить роль тому, кто не участник воркспейса', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await patchMember(owner.authorization, workspace.id, randomUUID(), {
+          role: 'viewer',
+        }).expect(404);
+      });
+
+      it('не раскрывает чужой воркспейс', async () => {
+        const owner = await createUser('Owner');
+        const stranger = await createUser('Stranger');
+        const member = await createUser('Member');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, member.id, 'viewer');
+
+        await patchMember(stranger.authorization, workspace.id, member.id, {
+          role: 'owner',
+        }).expect(404);
+      });
+
+      it('отклоняет невалидный userId до запроса в БД', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        const response = await request(app.getHttpServer())
+          .patch(`/api/workspaces/${workspace.id}/members/not-a-uuid`)
+          .set('Authorization', owner.authorization)
+          .send({ role: 'viewer' })
+          .expect(422);
+
+        expect(response.body).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          errors: [{ field: 'userId' }],
+        });
+      });
+
+      it.each([
+        { role: 'admin' },
+        {},
+        { role: 'editor', userId: randomUUID() },
+      ])('отклоняет некорректное тело %#', async (body) => {
+        const owner = await createUser('Owner');
+        const member = await createUser('Member');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, member.id, 'viewer');
+
+        const response = await patchMember(
+          owner.authorization,
+          workspace.id,
+          member.id,
+          body,
+        ).expect(422);
+
+        expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
+        expect(response.body.errors).not.toHaveLength(0);
+      });
+
+      it('закрывает смену роли без токена', async () => {
+        await request(app.getHttpServer())
+          .patch(`/api/workspaces/${randomUUID()}/members/${randomUUID()}`)
+          .send({ role: 'editor' })
+          .expect(401);
       });
     });
   });
