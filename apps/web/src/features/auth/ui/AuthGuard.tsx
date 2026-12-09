@@ -33,6 +33,6 @@ export function GuestGuard() {
   const auth = useAuthQuery()
   if (auth.isPending) return <p role="status">{t('auth.loading')}</p>
   if (auth.isError) return <SessionCheckError onRetry={() => void auth.refetch()} />
-  if (auth.data) return <Navigate to={routes.boards} replace />
+  if (auth.data) return <Navigate to={routes.workspaces} replace />
   return <Outlet />
 }

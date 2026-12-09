@@ -54,15 +54,15 @@ test('регистрация, восстановление сессии посл
   await page.getByLabel('Email').fill('anna@example.com')
   await page.getByLabel('Пароль').fill('test-password')
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
-  await expect(page).toHaveURL('/boards')
-  await expect(page.getByRole('heading', { name: 'Доски' })).toBeVisible()
+  await expect(page).toHaveURL('/workspaces')
+  await expect(page.getByRole('heading', { name: 'Рабочие пространства' })).toBeVisible()
   expect(await context.cookies()).toContainEqual(
     expect.objectContaining({ name: 'rt', httpOnly: true }),
   )
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Доски' })).toBeVisible()
-  await expect(page).toHaveURL('/boards')
+  await expect(page.getByRole('heading', { name: 'Рабочие пространства' })).toBeVisible()
+  await expect(page).toHaveURL('/workspaces')
   await page.getByRole('button', { name: 'Меню пользователя' }).click()
   await page.getByRole('menuitem', { name: 'Выйти' }).click()
   await expect(page).toHaveURL('/login')
@@ -94,3 +94,19 @@ test('показывает ошибку 401 при входе с неверны�
   await expect(page.getByRole('alert')).toHaveText('Неверный email или пароль')
   await expect(page).toHaveURL('/login')
 })
+
+for (const path of [
+  '/',
+  '/workspaces',
+  '/w/2841e293-0869-456f-a9f1-633f7b6218d4',
+  '/b/00d771f2-4c28-4d24-8b05-299eb7ab6001',
+]) {
+  test(`гость с ${path} перенаправляется на вход`, async ({ page }) => {
+    await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401 }))
+
+    await page.goto(path)
+
+    await expect(page).toHaveURL('/login')
+    await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+  })
+}

@@ -14,8 +14,7 @@
     "password": "Password",
     "name": "Name",
     "signIn": "Sign in",
-    "signUp": "Sign up",
-    "boardsPlaceholder": "Boards"
+    "signUp": "Sign up"
   },
   "language": {
     "label": "Language",
@@ -55,7 +54,17 @@
   "boards": {
     "openBoard": "Open board"
   },
+  "workspaces": {
+    "title": "Workspaces"
+  },
+  "boards": {
+    "title": "Boards"
+  },
+  "notFound": {
+    "title": "Page not found"
+  },
   "board": {
+    "title": "Board",
     "toolbar": "Board tools",
     "toolShortcut": "{{tool}} · {{shortcut}}",
     "create5000": "Create 5000 elements",

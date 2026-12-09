@@ -22,20 +22,56 @@ enum Role {
   @@schema("core")
 }
 
+// Роль по ссылке-приглашению: владельцем доски через ссылку стать нельзя
+enum ShareRole {
+  editor
+  viewer
+
+  @@map("share_role")
+  @@schema("core")
+}
+
 // Минимальная таблица пользователей. Остальные поля из core.dbml
-// (password_hash, avatar_key, locale и т.д.) добавит задача про регистрацию
+// (avatar_key, locale и т.д.) добавят последующие задачи
 model User {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  email     String   @unique @db.Citext
-  name      String   @db.VarChar(100)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id           String   @id @default(uuid(7)) @db.Uuid
+  email        String   @unique @db.Citext
+  passwordHash String?  @map("password_hash")
+  name         String   @db.VarChar(100)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   ownedWorkspaces         Workspace[]       @relation("WorkspaceOwner")
   workspaceMemberships    WorkspaceMember[] @relation("WorkspaceMemberUser")
   invitedWorkspaceMembers WorkspaceMember[] @relation("WorkspaceMemberInviter")
+  ownedBoards             Board[]           @relation("BoardOwner")
+  boardMemberships        BoardMember[]     @relation("BoardMemberUser")
+  grantedBoardMemberships BoardMember[]     @relation("BoardMemberGrantedBy")
+  createdShareLinks       ShareLink[]       @relation("ShareLinkCreatedBy")
+  boardLinkMemberships    BoardLinkMember[] @relation("BoardLinkMemberUser")
   idempotencyKeys         IdempotencyKey[]
+  refreshSessions         RefreshSession[]
 
   @@map("users")
+  @@schema("core")
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash Bytes     @unique @map("token_hash")
+  familyId  String    @default(uuid(7)) @map("family_id") @db.Uuid
+  userAgent String?   @map("user_agent")
+  ip        String?   @db.Inet
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_sessions")
   @@schema("core")
 }
 
@@ -49,6 +85,7 @@ model Workspace {
 
   owner   User              @relation("WorkspaceOwner", fields: [ownerId], references: [id])
   members WorkspaceMember[]
+  boards  Board[]
 
   @@map("workspaces")
   @@schema("core")
@@ -85,5 +122,84 @@ model IdempotencyKey {
   @@id([userId, key])
   @@index([createdAt])
   @@map("idempotency_keys")
+  @@schema("core")
+}
+
+// «Паспорт» доски. Содержимое (элементы холста) лежит в Yjs-документе,
+// не в Postgres. Остальные поля из core.dbml добавят задачи каталога и корзины.
+model Board {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  title       String    @db.VarChar(200)
+  ownerId     String    @map("owner_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id])
+  owner       User              @relation("BoardOwner", fields: [ownerId], references: [id])
+  members     BoardMember[]
+  shareLinks  ShareLink[]
+  linkMembers BoardLinkMember[]
+
+  @@map("boards")
+  @@schema("core")
+}
+
+// Только явная роль на доске. Итоговая роль — max(воркспейс, эта, ссылки), Р-14.
+// Владелец доски хранится строкой с role = owner (как в workspace_members).
+model BoardMember {
+  boardId   String   @map("board_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      Role
+  grantedBy String?  @map("granted_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  board   Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user    User  @relation("BoardMemberUser", fields: [userId], references: [id])
+  granter User? @relation("BoardMemberGrantedBy", fields: [grantedBy], references: [id])
+
+  @@id([boardId, userId])
+  @@index([userId])
+  @@map("board_members")
+  @@schema("core")
+}
+
+// В БД лежит только sha256 токена. expires_at закрывает новые входы,
+// revoked_at отзывает роль у всех, кто вошёл по ссылке (Р-42).
+model ShareLink {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  boardId   String     @map("board_id") @db.Uuid
+  tokenHash Bytes      @unique @map("token_hash")
+  role      ShareRole
+  createdBy String     @map("created_by") @db.Uuid
+  expiresAt DateTime?  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime?  @map("revoked_at") @db.Timestamptz
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  board   Board             @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  creator User              @relation("ShareLinkCreatedBy", fields: [createdBy], references: [id])
+  members BoardLinkMember[]
+
+  @@index([boardId])
+  @@map("board_share_links")
+  @@schema("core")
+}
+
+// Кто по какой ссылке вошёл. board_id денормализован, чтобы роль считалась
+// одним запросом по (board_id, user_id).
+model BoardLinkMember {
+  linkId    String   @map("link_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  boardId   String   @map("board_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  link  ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  user  User           @relation("BoardLinkMemberUser", fields: [userId], references: [id])
+  board Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, userId])
+  @@index([boardId, userId])
+  @@map("board_link_members")
   @@schema("core")
 }

@@ -1,0 +1,28 @@
+# Git: история и служебные данные репозитория не нужны внутри образа
+.git
+.gitignore
+
+# Зависимости: Docker должен устанавливать их внутри образа
+**/node_modules
+.pnpm-store
+
+# Локальные настройки и секреты: любой .env на любом уровне
+**/.env
+**/.env.*
+
+# Результаты сборки и проверок
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/.vite
+**/.turbo
+
+# Временные файлы и логи
+**/*.log
+**/*.tsbuildinfo
+.DS_Store
+
+# чтобы в runtime не попали исходники, тесты и конфиги, 
+# в apps/server/package.json и packages/contracts/package.json 
+# явно указаны белые списки через "files": ["dist"]

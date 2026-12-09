@@ -9,7 +9,10 @@ import { ApiHeader } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { PermissionService } from '../src/access/permission.service.js';
 import { ApiModule } from '../src/app/api.module.js';
+import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
+import { Public } from '../src/common/decorators/public.decorator.js';
 import { ApiErrors } from '../src/common/openapi/api-errors.decorator.js';
 import { IDEMPOTENCY_KEY_HEADER } from '../src/common/openapi/headers.js';
 import { configureApp } from '../src/configure-app.js';
@@ -47,9 +50,18 @@ type OpenApiDocument = {
 };
 
 // Postgres и Redis не нужны: проверяем только сборку OpenAPI-документа.
+// Права подменяем, чтобы запрос дошёл до валидации, а не ушёл в БД за ролью.
 const prisma = { ping: vi.fn<() => Promise<void>>() };
-const redis = { ping: vi.fn<() => Promise<void>>() };
+const permissions = {
+  getRole: vi.fn(async () => 'owner' as const),
+  getWorkspaceRole: vi.fn(async () => 'owner' as const),
+};
+const redis = {
+  ping: vi.fn<() => Promise<void>>(),
+  incrementWindow: vi.fn(async () => ({ count: 1, retryAfterSeconds: 60 })),
+};
 
+@Public()
 @Controller('__swagger-test')
 class SwaggerTestController {
   @Post()
@@ -63,6 +75,7 @@ class SwaggerTestController {
 describe('Swagger (e2e)', () => {
   let app: INestApplication<App>;
   let doc: OpenApiDocument;
+  let accessToken: string;
 
   beforeAll(async () => {
     prisma.ping.mockResolvedValue(undefined);
@@ -74,6 +87,8 @@ describe('Swagger (e2e)', () => {
     })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(PermissionService)
+      .useValue(permissions)
       .overrideProvider(RedisService)
       .useValue(redis)
       .compile();
@@ -81,6 +96,9 @@ describe('Swagger (e2e)', () => {
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
+    accessToken = await app
+      .get(AccessTokenService)
+      .issue('00000000-0000-4000-8000-000000000001');
 
     const res = await request(app.getHttpServer())
       .get('/api/docs/openapi.json')
@@ -107,10 +125,10 @@ describe('Swagger (e2e)', () => {
   };
 
   it.each([
-    ['post', '/api/auth/register', 201, 'Auth', [400, 409, 422, 501]],
-    ['post', '/api/auth/login', 200, 'Auth', [400, 401, 422, 429, 501]],
-    ['post', '/api/auth/refresh', 200, 'Auth', [401, 501]],
-    ['get', '/api/me', 200, 'Me', [401, 501]],
+    ['post', '/api/auth/register', 201, 'Auth', [400, 403, 409, 422]],
+    ['post', '/api/auth/login', 200, 'Auth', [400, 401, 403, 422, 429]],
+    ['post', '/api/auth/refresh', 200, 'Auth', [401, 403]],
+    ['get', '/api/me', 200, 'Me', [401]],
     ['get', '/api/workspaces', 200, 'Workspaces', [401]],
     ['post', '/api/workspaces', 201, 'Workspaces', [400, 401, 422]],
     [
@@ -157,6 +175,9 @@ describe('Swagger (e2e)', () => {
       expect(op('post', path).security ?? doc.security ?? []).toEqual([]);
     }
     expect(op('post', '/api/auth/refresh').security).toEqual([
+      { refreshCookie: [] },
+    ]);
+    expect(op('post', '/api/auth/logout').security).toEqual([
       { refreshCookie: [] },
     ]);
     expect(op('post', '/api/auth/refresh').requestBody).toBeUndefined();
@@ -235,11 +256,10 @@ describe('Swagger (e2e)', () => {
     );
   });
 
-  it('auth возвращает access в JSON и описывает refresh-cookie в заголовке', () => {
+  it('auth возвращает access в JSON и cookie при входе', () => {
     for (const [path, status] of [
       ['/api/auth/register', '201'],
       ['/api/auth/login', '200'],
-      ['/api/auth/refresh', '200'],
     ]) {
       expect(op('post', path).responses[status]).toMatchObject({
         content: {
@@ -250,6 +270,17 @@ describe('Swagger (e2e)', () => {
         headers: { 'Set-Cookie': { schema: { type: 'string' } } },
       });
     }
+    expect(op('post', '/api/auth/refresh').responses['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/AuthResponse' },
+        },
+      },
+    });
+    expect(
+      op('post', '/api/auth/refresh').responses['200'].headers,
+    ).toBeUndefined();
+    expect(op('post', '/api/auth/logout').responses['204']).toBeDefined();
     expect(doc.components.schemas.AuthResponse).toMatchObject({
       required: ['accessToken', 'expiresIn', 'user'],
       properties: {
@@ -415,6 +446,11 @@ describe('Swagger (e2e)', () => {
     async (method, path, body) => {
       const http = request(app.getHttpServer());
       const req = method === 'post' ? http.post(path) : http.get(path);
+      if (!path.startsWith('/api/auth/')) {
+        req.set('Authorization', `Bearer ${accessToken}`);
+      } else {
+        req.set('Origin', 'http://localhost:5173');
+      }
       if (body) req.send(body);
       const res = await req.expect(422);
       expect(res.headers['content-type']).toContain('application/problem+json');
