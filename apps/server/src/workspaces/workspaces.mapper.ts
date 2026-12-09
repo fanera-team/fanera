@@ -1,4 +1,9 @@
-import type { Role, Workspace } from '@fanera/contracts';
+import type {
+  Role,
+  UserPublic,
+  Workspace,
+  WorkspaceMember,
+} from '@fanera/contracts';
 
 type WorkspaceRow = {
   id: string;
@@ -12,5 +17,20 @@ export function toWorkspace(row: WorkspaceRow, role: Role): Workspace {
     name: row.name,
     myRole: role,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+type WorkspaceMemberRow = {
+  // user: UserPublic;
+  user: Pick<UserPublic, 'id' | 'name'>;
+  role: Role;
+};
+
+export function toWorkspaceMember(row: WorkspaceMemberRow): WorkspaceMember {
+  return {
+    // avatarUrl захардкожено, пока не пофиксим расхождение зод схемы и модели User
+    user: { ...row.user, avatarUrl: null },
+    role: row.role,
+    source: 'workspace',
   };
 }

@@ -1,12 +1,13 @@
 import {
   workspaceSchema,
+  type WorkspaceMemberList,
   type CreateWorkspaceBody,
   type Workspace,
   type WorkspaceList,
 } from '@fanera/contracts';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { IdempotencyService } from '../common/idempotency/idempotency.service.js';
-import { toWorkspace } from './workspaces.mapper.js';
+import { toWorkspace, toWorkspaceMember } from './workspaces.mapper.js';
 import { WorkspacesRepository } from './workspaces.repository.js';
 
 @Injectable()
@@ -21,6 +22,14 @@ export class WorkspacesService {
 
     return {
       items: rows.map(({ workspace, role }) => toWorkspace(workspace, role)),
+    };
+  }
+
+  async getMembers(workspaceId: string): Promise<WorkspaceMemberList> {
+    const rows = await this.workspaces.findMembersByWorkspaceId(workspaceId);
+
+    return {
+      items: rows.map(({ user, role }) => toWorkspaceMember({ user, role })),
     };
   }
 

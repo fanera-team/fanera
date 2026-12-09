@@ -1,4 +1,4 @@
-import { workspaceSchema } from '@fanera/contracts';
+import { workspaceMemberListSchema, workspaceSchema } from '@fanera/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
@@ -257,6 +257,156 @@ describe('Workspaces (e2e)', () => {
     expect(await prisma.workspace.count({ where: { ownerId: user.id } })).toBe(
       2,
     );
+  });
+
+  describe('Участники воркспейса (HTTP)', () => {
+    function getMembers(authorization: string, workspaceId: string) {
+      return request(app.getHttpServer())
+        .get(`/api/workspaces/${workspaceId}/members`)
+        .set('Authorization', authorization);
+    }
+
+    it('возвращает участников с ролью и публичными данными пользователя', async () => {
+      const owner = await createUser('Owner');
+      const viewer = await createUser('Viewer');
+      const workspace = await service.create(owner.id, { name: 'Команда' });
+
+      await prisma.workspaceMember.create({
+        data: {
+          workspaceId: workspace.id,
+          userId: viewer.id,
+          role: 'viewer',
+        },
+      });
+
+      const response = await getMembers(
+        owner.authorization,
+        workspace.id,
+      ).expect(200);
+
+      // Ответ обязан совпадать с контрактом: схема из @fanera/contracts —
+      // единственный источник правды для фронта и бэка.
+      expect(workspaceMemberListSchema.safeParse(response.body).success).toBe(
+        true,
+      );
+      expect(response.body.items).toHaveLength(2);
+      // Точное сравнение ловит лишние поля: например, email или passwordHash
+      // из строки БД не должны попасть в публичный ответ.
+      expect(response.body.items).toEqual(
+        expect.arrayContaining([
+          {
+            user: { id: owner.id, name: 'Owner', avatarUrl: null },
+            role: 'owner',
+            source: 'workspace',
+          },
+          {
+            user: { id: viewer.id, name: 'Viewer', avatarUrl: null },
+            role: 'viewer',
+            source: 'workspace',
+          },
+        ]),
+      );
+    });
+
+    it('участник с ролью viewer тоже видит список', async () => {
+      const owner = await createUser('Owner');
+      const viewer = await createUser('Viewer');
+      const workspace = await service.create(owner.id, { name: 'Команда' });
+
+      await prisma.workspaceMember.create({
+        data: {
+          workspaceId: workspace.id,
+          userId: viewer.id,
+          role: 'viewer',
+        },
+      });
+
+      const response = await getMembers(
+        viewer.authorization,
+        workspace.id,
+      ).expect(200);
+
+      expect(response.body.items).toHaveLength(2);
+    });
+
+    it('сортирует по joinedAt по убыванию, затем по userId по убыванию', async () => {
+      const owner = await createUser('Owner');
+      const first = await createUser('First');
+      const second = await createUser('Second');
+      const workspace = await service.create(owner.id, { name: 'Команда' });
+
+      // Одинаковое время вступления проверяет второй ключ сортировки:
+      // без него порядок между участниками будет случайным и тест «замигает».
+      await prisma.workspaceMember.createMany({
+        data: [
+          {
+            workspaceId: workspace.id,
+            userId: first.id,
+            role: 'viewer',
+            joinedAt: new Date('2020-01-01T00:00:00.000Z'),
+          },
+          {
+            workspaceId: workspace.id,
+            userId: second.id,
+            role: 'editor',
+            joinedAt: new Date('2020-01-01T00:00:00.000Z'),
+          },
+        ],
+      });
+
+      const response = await getMembers(
+        owner.authorization,
+        workspace.id,
+      ).expect(200);
+
+      const list = workspaceMemberListSchema.parse(response.body);
+      const expected = [owner.id, ...[first.id, second.id].sort().reverse()];
+
+      expect(list.items.map((item) => item.user.id)).toEqual(expected);
+    });
+
+    it('не раскрывает участников чужого воркспейса', async () => {
+      const owner = await createUser('Owner');
+      const stranger = await createUser('Stranger');
+      const workspace = await service.create(owner.id, { name: 'Команда' });
+
+      // Не участник не должен узнать даже, существует ли воркспейс: 404, не 403.
+      await getMembers(stranger.authorization, workspace.id).expect(404);
+    });
+
+    it('не отдаёт участников воркспейса из корзины', async () => {
+      const owner = await createUser('Owner');
+      const workspace = await service.create(owner.id, { name: 'Удалённый' });
+
+      await prisma.workspace.update({
+        where: { id: workspace.id },
+        data: { deletedAt: new Date() },
+      });
+
+      await getMembers(owner.authorization, workspace.id).expect(404);
+    });
+
+    it('закрывает список без токена', async () => {
+      const workspaceId = randomUUID();
+
+      await request(app.getHttpServer())
+        .get(`/api/workspaces/${workspaceId}/members`)
+        .expect(401);
+    });
+
+    it('отклоняет невалидный workspaceId до запроса в БД', async () => {
+      const user = await createUser('User');
+
+      const response = await request(app.getHttpServer())
+        .get('/api/workspaces/not-a-uuid/members')
+        .set('Authorization', user.authorization)
+        .expect(422);
+
+      expect(response.body).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        errors: [{ field: 'workspaceId' }],
+      });
+    });
   });
 
   describe('HTTP', () => {

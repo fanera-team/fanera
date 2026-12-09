@@ -1,12 +1,15 @@
 import {
   createWorkspaceBodySchema,
+  uuidSchema,
   workspaceListSchema,
+  workspaceMemberListSchema,
   workspaceSchema,
   type CreateWorkspaceBody,
   type Workspace,
   type WorkspaceList,
+  type WorkspaceMemberList,
 } from '@fanera/contracts';
-import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiHeader,
@@ -22,6 +25,7 @@ import { ApiAccessTokenAuth } from '../common/openapi/api-access-token-auth.deco
 import { ApiErrors } from '../common/openapi/api-errors.decorator.js';
 import { IDEMPOTENCY_KEY_HEADER } from '../common/openapi/headers.js';
 import { WorkspacesService } from './workspaces.service.js';
+import { RequireRole } from '../access/require-role.decorator.js';
 
 @ApiAccessTokenAuth()
 @Controller('workspaces')
@@ -37,6 +41,22 @@ export class WorkspacesController {
   @ApiOkResponse({ description: 'ок', standardSchema: workspaceListSchema })
   list(@CurrentUser() user: AuthenticatedUser): Promise<WorkspaceList> {
     return this.workspaces.list(user.id);
+  }
+
+  @Get(':workspaceId/members')
+  @RequireRole({ workspace: 'viewer' })
+  @ApiOperation({
+    summary: 'Участники воркспейса',
+  })
+  @ApiOkResponse({
+    description: 'ok',
+    standardSchema: workspaceMemberListSchema,
+  })
+  @ApiErrors(404, 422)
+  getMembers(
+    @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
+  ): Promise<WorkspaceMemberList> {
+    return this.workspaces.getMembers(workspaceId);
   }
 
   @Post()

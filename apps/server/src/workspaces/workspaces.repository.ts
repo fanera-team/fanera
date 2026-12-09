@@ -17,6 +17,25 @@ export class WorkspacesRepository {
     });
   }
 
+  findMembersByWorkspaceId(workspaceId: string) {
+    return this.prisma.workspaceMember.findMany({
+      where: { workspaceId, workspace: { deletedAt: null } },
+      select: {
+        userId: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            // это поле описано в зод схеме, но его нет в модели User
+            // avatarUrl: true,
+          },
+        },
+        role: true,
+      },
+      orderBy: [{ joinedAt: 'desc' }, { userId: 'desc' }],
+    });
+  }
+
   async create(
     tx: Prisma.TransactionClient,
     params: { name: string; ownerId: string },

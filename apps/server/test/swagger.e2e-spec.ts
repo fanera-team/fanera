@@ -146,6 +146,13 @@ describe('Swagger (e2e)', () => {
       [400, 401, 403, 404, 422, 501],
     ],
     ['get', '/api/boards/{boardId}', 200, 'Boards', [401, 404, 422, 501]],
+    [
+      'get',
+      '/api/workspaces/{workspaceId}/members',
+      200,
+      'Workspaces',
+      [401, 404, 422],
+    ],
   ] as const)(
     '%s %s описывает успешный ответ и ошибки Problem',
     (method, path, status, tag, errors) => {
@@ -419,6 +426,54 @@ describe('Swagger (e2e)', () => {
     });
     expect(doc.components.schemas.Workspace).toMatchObject({
       required: ['id', 'name', 'myRole', 'createdAt'],
+    });
+  });
+
+  it('участники воркспейса описаны схемой Member с источником роли', () => {
+    const operation = op('get', '/api/workspaces/{workspaceId}/members');
+
+    // Имя параметра важно не только для документации: guard ищет в маршруте
+    // именно `workspaceId`, иначе проверка роли не сработает.
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    expect(operation.responses['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            required: ['items'],
+            properties: {
+              items: {
+                type: 'array',
+                items: { $ref: '#/components/schemas/Member' },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // Member в rest_api.yml — общая схема для участников воркспейса и доски.
+    // Если разойдётся с ней, фронт получит другой контракт, чем читает в доке.
+    expect(doc.components.schemas.Member).toMatchObject({
+      type: 'object',
+      required: ['user', 'role', 'source'],
+      properties: {
+        user: { $ref: '#/components/schemas/UserPublic' },
+        role: { $ref: '#/components/schemas/Role' },
+        source: {
+          type: 'string',
+          enum: ['workspace', 'board', 'link'],
+        },
+      },
     });
   });
 
