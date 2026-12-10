@@ -52,7 +52,15 @@
     "boardHint": "A place to try the board controls. The canvas is not connected yet."
   },
   "workspaces": {
-    "title": "Workspaces"
+    "title": "Workspaces",
+    "description": "Choose a workspace to open its boards",
+    "openBoards": "Open boards",
+    "loading": "Loading workspaces",
+    "emptyTitle": "No workspaces yet",
+    "emptyDescription": "Create your first workspace to start working with boards",
+    "errorTitle": "Could not load workspaces",
+    "errorDescription": "Check your connection and try again",
+    "retry": "Retry"
   },
   "boards": {
     "title": "Boards"

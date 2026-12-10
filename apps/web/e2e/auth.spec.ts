@@ -47,6 +47,7 @@ test('регистрация, восстановление сессии посл
       headers: { 'Set-Cookie': `rt=; Max-Age=0; ${cookieAttributes}` },
     })
   })
+  await page.route('**/api/workspaces', (route) => route.fulfill({ json: { items: [] } }))
 
   await page.goto('/register')
   await expect(page.getByRole('banner')).toHaveCount(0)
@@ -56,6 +57,7 @@ test('регистрация, восстановление сессии посл
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
   await expect(page).toHaveURL('/workspaces')
   await expect(page.getByRole('heading', { name: 'Рабочие пространства' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Пока нет рабочих пространств' })).toBeVisible()
   expect(await context.cookies()).toContainEqual(
     expect.objectContaining({ name: 'rt', httpOnly: true }),
   )
