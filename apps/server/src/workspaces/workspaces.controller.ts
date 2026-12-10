@@ -44,6 +44,7 @@ import { ApiErrors } from '../common/openapi/api-errors.decorator.js';
 import { IDEMPOTENCY_KEY_HEADER } from '../common/openapi/headers.js';
 import { WorkspacesService } from './workspaces.service.js';
 import { RequireRole } from '../access/require-role.decorator.js';
+import { parseUserId } from './parse-user-id.js';
 
 @ApiAccessTokenAuth()
 @Controller('workspaces')
@@ -147,10 +148,14 @@ export class WorkspacesController {
   @ApiErrors(403, 404, 409, 422)
   updateRole(
     @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
-    @Param('userId', { schema: uuidSchema }) userId: string,
+    @Param('userId') userId: string,
     @Body({ schema: updateMemberRoleSchema }) body: UpdateMemberRole,
   ): Promise<WorkspaceMember> {
-    return this.workspaces.changeRole(workspaceId, userId, body.role);
+    return this.workspaces.changeRole(
+      workspaceId,
+      parseUserId(userId),
+      body.role,
+    );
   }
 
   @Delete(':workspaceId/members/:userId')
@@ -166,8 +171,12 @@ export class WorkspacesController {
   deleteMember(
     @CurrentUser() user: AuthenticatedUser,
     @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
-    @Param('userId', { schema: uuidSchema }) userId: string,
+    @Param('userId') userId: string,
   ): Promise<void> {
-    return this.workspaces.deleteMember(user.id, workspaceId, userId);
+    return this.workspaces.deleteMember(
+      user.id,
+      workspaceId,
+      parseUserId(userId),
+    );
   }
 }

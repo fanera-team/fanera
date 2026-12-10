@@ -555,10 +555,8 @@ describe('Workspaces (e2e)', () => {
           .send({ role: 'viewer' })
           .expect(422);
 
-        // Имя параметра в field пока не приходит: StandardSchemaValidationPipe
-        // не передаёт metadata в exceptionFactory. Проверяем код и наличие ошибки.
         expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
-        expect(response.body.errors).not.toHaveLength(0);
+        expect(response.body.errors[0].field).toBe('userId');
       });
 
       it.each([
@@ -1061,10 +1059,8 @@ describe('Workspaces (e2e)', () => {
           .set('Authorization', owner.authorization)
           .expect(422);
 
-        // Имя параметра в field пока не приходит: StandardSchemaValidationPipe
-        // не передаёт metadata в exceptionFactory. Проверяем код и наличие ошибки.
         expect(response.body).toMatchObject({ code: 'VALIDATION_ERROR' });
-        expect(response.body.errors).not.toHaveLength(0);
+        expect(response.body.errors[0].field).toBe('userId');
       });
 
       it('закрывает удаление без токена', async () => {
