@@ -514,6 +514,12 @@ describe('Workspaces (e2e)', () => {
         await patchMember(owner.authorization, workspace.id, owner.id, {
           role: 'editor',
         }).expect(409);
+        await patchMember(
+          owner.authorization,
+          workspace.id,
+          owner.id.toUpperCase(),
+          { role: 'editor' },
+        ).expect(409);
 
         const unchanged = await prisma.workspaceMember.findUnique({
           where: {
@@ -1004,6 +1010,11 @@ describe('Workspaces (e2e)', () => {
         await deleteMember(owner.authorization, workspace.id, owner.id).expect(
           409,
         );
+        await deleteMember(
+          owner.authorization,
+          workspace.id,
+          owner.id.toUpperCase(),
+        ).expect(409);
 
         // owner_id и членство не должны разъехаться.
         expect(await findMembership(workspace.id, owner.id)).toMatchObject({

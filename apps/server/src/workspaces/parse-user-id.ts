@@ -7,5 +7,5 @@ export function parseUserId(value: unknown): string {
     throw validationException(parsed.error.issues, 'userId');
   }
 
-  return parsed.data;
+  return parsed.data.toLowerCase();
 }
