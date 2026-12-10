@@ -33,6 +33,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
 } from '@nestjs/swagger';
 import {
   CurrentUser,
@@ -146,6 +147,11 @@ export class WorkspacesController {
     standardSchema: workspaceMemberSchema,
   })
   @ApiErrors(403, 404, 409, 422)
+  @ApiParam({
+    name: 'userId',
+    required: true,
+    schema: { type: 'string', format: 'uuid' },
+  })
   updateRole(
     @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
     @Param('userId') userId: string,
@@ -168,6 +174,11 @@ export class WorkspacesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse()
   @ApiErrors(403, 404, 409, 422)
+  @ApiParam({
+    name: 'userId',
+    required: true,
+    schema: { type: 'string', format: 'uuid' },
+  })
   deleteMember(
     @CurrentUser() user: AuthenticatedUser,
     @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
