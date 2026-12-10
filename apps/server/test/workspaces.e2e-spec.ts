@@ -62,7 +62,7 @@ describe('Workspaces (e2e)', () => {
   });
 
   afterEach(async () => {
-    // Порядок важен из-за FK: ключи → членства → воркспейсы → пользователи.
+    // Порядок важен из-за FK: ключи → членства → доски → воркспейсы → пользователи.
     await prisma.idempotencyKey.deleteMany({
       where: { user: { email: { endsWith: EMAIL_DOMAIN } } },
     });
@@ -72,6 +72,11 @@ describe('Workspaces (e2e)', () => {
           { user: { email: { endsWith: EMAIL_DOMAIN } } },
           { workspace: { owner: { email: { endsWith: EMAIL_DOMAIN } } } },
         ],
+      },
+    });
+    await prisma.board.deleteMany({
+      where: {
+        workspace: { owner: { email: { endsWith: EMAIL_DOMAIN } } },
       },
     });
     await prisma.workspace.deleteMany({
