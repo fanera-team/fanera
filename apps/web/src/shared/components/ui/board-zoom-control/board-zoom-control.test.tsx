@@ -13,17 +13,17 @@ describe('BoardZoomControl', () => {
     const user = userEvent.setup()
     const onZoomIn = vi.fn()
     const onZoomOut = vi.fn()
-    const onFitAll = vi.fn()
-    const props = { zoomPercent: 100, onZoomIn, onZoomOut, onFitAll }
+    const onResetScale = vi.fn()
+    const props = { zoomPercent: 100, onZoomIn, onZoomOut, onResetScale }
     const { rerender } = render(<BoardZoomControl {...props} />)
 
     expect(screen.getByRole('group', { name: 'Масштаб доски' })).toHaveTextContent('100%')
     await user.click(screen.getByRole('button', { name: 'Увеличить масштаб' }))
     await user.click(screen.getByRole('button', { name: 'Уменьшить масштаб' }))
-    await user.click(screen.getByRole('button', { name: 'Показать всё' }))
+    await user.click(screen.getByRole('button', { name: 'Сбросить масштаб' }))
     expect(onZoomIn).toHaveBeenCalledTimes(1)
     expect(onZoomOut).toHaveBeenCalledTimes(1)
-    expect(onFitAll).toHaveBeenCalledTimes(1)
+    expect(onResetScale).toHaveBeenCalledTimes(1)
 
     rerender(<BoardZoomControl {...props} zoomPercent={75} />)
     expect(screen.getByRole('group', { name: 'Масштаб доски' })).toHaveTextContent('75%')
@@ -33,8 +33,8 @@ describe('BoardZoomControl', () => {
     const user = userEvent.setup()
     const onZoomIn = vi.fn()
     const onZoomOut = vi.fn()
-    const onFitAll = vi.fn()
-    const props = { zoomPercent: 200, onZoomIn, onZoomOut, onFitAll }
+    const onResetScale = vi.fn()
+    const props = { zoomPercent: 200, onZoomIn, onZoomOut, onResetScale }
     const { rerender } = render(<BoardZoomControl {...props} canZoomIn={false} />)
 
     expect(screen.getByRole('button', { name: 'Увеличить масштаб' })).toBeDisabled()
@@ -47,6 +47,6 @@ describe('BoardZoomControl', () => {
       await user.click(button)
     }
     expect(onZoomOut).not.toHaveBeenCalled()
-    expect(onFitAll).not.toHaveBeenCalled()
+    expect(onResetScale).not.toHaveBeenCalled()
   })
 })

@@ -102,6 +102,9 @@ export class WorkspacesService {
             workspaceId,
           );
 
+          if (actorRole === null) throw new NotFoundException();
+          if (actorRole === 'viewer') throw new ForbiddenException();
+
           if (actorRole !== 'owner' && role === 'owner') {
             throw new BadRequestException();
           }

@@ -143,7 +143,7 @@ export class WorkspacesController {
   })
   @ApiOkResponse({
     description:
-      'открытые сокеты участника получают `board:permission-changed`',
+      'событие `board:permission-changed` пока не отправляется: realtime-слой ещё не реализован',
     standardSchema: workspaceMemberSchema,
   })
   @ApiErrors(403, 404, 409, 422)

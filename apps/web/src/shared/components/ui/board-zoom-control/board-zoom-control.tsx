@@ -7,7 +7,7 @@ export interface BoardZoomControlProps {
   zoomPercent: number
   onZoomIn: () => void
   onZoomOut: () => void
-  onFitAll: () => void
+  onResetScale: () => void
   canZoomIn?: boolean
   canZoomOut?: boolean
   disabled?: boolean
@@ -18,7 +18,7 @@ export function BoardZoomControl({
   zoomPercent,
   onZoomIn,
   onZoomOut,
-  onFitAll,
+  onResetScale,
   canZoomIn = true,
   canZoomOut = true,
   disabled = false,
@@ -45,7 +45,7 @@ export function BoardZoomControl({
       >
         <Icon name="zoom-out" />
       </Button>
-      <output className="text-foreground text-sm font-semibold w-[66px] text-center">
+      <output className="text-foreground text-sm font-semibold w-[66px] text-center select-none">
         {zoomPercent}%
       </output>
       <Button
@@ -63,9 +63,9 @@ export function BoardZoomControl({
         type="button"
         variant="ghost"
         size="icon-board"
-        aria-label={t('board.zoom.fitAll')}
+        aria-label={t('board.zoom.resetScale')}
         disabled={disabled}
-        onClick={onFitAll}
+        onClick={onResetScale}
       >
         <Icon name="maximize" />
       </Button>

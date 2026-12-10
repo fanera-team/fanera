@@ -9,6 +9,23 @@ import { i18n } from '@/shared/lib/i18n'
 import App from './App'
 import { router } from './router'
 
+vi.mock('react-konva', async () => {
+  const { forwardRef } = await import('react')
+
+  return {
+    Stage: ({ children }: { children?: React.ReactNode }) => (
+      <div data-testid="stage">{children}</div>
+    ),
+    Layer: forwardRef<HTMLDivElement, { children?: React.ReactNode }>(({ children }, ref) => (
+      <div ref={ref} data-testid="layer">
+        {children}
+      </div>
+    )),
+    Rect: () => <div data-testid="rect" />,
+    Ellipse: () => <div data-testid="ellipse" />,
+  }
+})
+
 function renderApp() {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -66,6 +83,32 @@ describe('Root route', () => {
       expect(router.state.location.pathname).toBe(destination)
     },
   )
+})
+
+describe('Board route', () => {
+  it('redirects an anonymous user from the board to the sign-in page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 401 })),
+    )
+    await router.navigate('/b/demo')
+
+    renderApp()
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/login')
+  })
+
+  it('opens the board from the boards page', async () => {
+    const user = userEvent.setup()
+    await router.navigate('/w/1')
+
+    renderApp()
+
+    await user.click(await screen.findByRole('button', { name: 'Open board' }))
+
+    expect(router.state.location.pathname).toBe('/b/demo')
+  })
 })
 
 describe('Not found route', () => {
