@@ -24,6 +24,8 @@ import { WorkspacesRepository } from './workspaces.repository.js';
 import { PermissionService } from '../access/permission.service.js';
 import { UsersService } from '../users/users.service.js';
 
+export const WORKSPACE_MEMBER_LIMIT = 100;
+
 @Injectable()
 export class WorkspacesService {
   constructor(
@@ -115,14 +117,23 @@ export class WorkspacesService {
 
           if (memberExists) throw new ConflictException();
 
-          const member = await this.workspaces.addMember(tx, {
+          const result = await this.workspaces.addMember(tx, {
             workspaceId,
             actorId,
             userId: memberId,
             role,
+            limit: WORKSPACE_MEMBER_LIMIT,
           });
 
-          return toWorkspaceMember(member);
+          if (result.status === 'limit') {
+            throw new ConflictException({ code: 'WORKSPACE_MEMBER_LIMIT' });
+          }
+
+          if (result.status === 'duplicate') {
+            throw new ConflictException();
+          }
+
+          return toWorkspaceMember(result.member);
         },
       );
     } catch (error) {

@@ -77,17 +77,67 @@ export class WorkspacesRepository {
       actorId: string;
       userId: string;
       role: Role;
+      limit: number;
     },
-  ) {
-    return tx.workspaceMember.create({
-      data: {
-        workspaceId: params.workspaceId,
-        userId: params.userId,
-        role: params.role,
-        invitedBy: params.actorId,
-      },
-      select: { role: true, user: { select: { id: true, name: true } } },
-    });
+  ): Promise<
+    | {
+        status: 'created';
+        member: { role: Role; user: { id: string; name: string } };
+      }
+    | { status: 'duplicate' }
+    | { status: 'limit' }
+  > {
+    await tx.$queryRaw`
+        SELECT id FROM core.workspace
+        WHERE id = ${params.workspaceId}::uuid
+        -- пессимистическая блокировка
+        -- блокирует строку от конкурентных изменений другими транзакциями
+        -- блокирует от UPDATE, DELETE, SELECT ... FOR UPDATE
+        FOR UPDATE
+    `;
+
+    const insert = await tx.$executeRaw`
+        INSERT INTO core.workspace_members (workspace_id, user_id, role, invited_by)
+        SELECT ${params.workspaceId}::uuid,
+               ${params.userId}::uuid,
+               ${params.role}::"core"."role",
+               ${params.actorId}::uuid
+        -- проверка лимита участников
+        WHERE (
+            -- считаем количество участников конкретного workspace
+            SELECT count(*) FROM core.workspace_members
+            WHERE workspace_id = ${params.workspaceId}::uuid
+        ) < ${params.limit}
+        -- защита от дубликатов: если пользователь уже состоит в этом workspace, ничего не делаем
+        ON CONFLICT (workspace_id, user_id) DO NOTHING`;
+
+    // если не удалось вставить, значит пользователь существует, либо достигнут лимит
+    if (insert === 0) {
+      const memberExists = await tx.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: {
+            workspaceId: params.workspaceId,
+            userId: params.userId,
+          },
+        },
+        select: { userId: true },
+      });
+
+      return { status: memberExists ? 'duplicate' : 'limit' };
+    }
+
+    return {
+      status: 'created',
+      member: await tx.workspaceMember.findUniqueOrThrow({
+        where: {
+          workspaceId_userId: {
+            workspaceId: params.workspaceId,
+            userId: params.userId,
+          },
+        },
+        select: { role: true, user: { select: { id: true, name: true } } },
+      }),
+    };
   }
 
   async findOwnerIdByWorkspaceId(workspaceId: string): Promise<string | null> {
