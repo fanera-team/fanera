@@ -1,5 +1,17 @@
 import type { AuthResponse, LoginBody, RegisterBody } from '@fanera/contracts'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
+
+// Пользователь без сессии: playground и прототипы, где элементы создаются без входа.
+// Идентификатор всё равно нужен — элемент доски требует createdBy.
+export const ANONYMOUS_USER_ID = '00000000-0000-0000-0000-000000000000'
+
+// ВРЕМЕННО, дублирование: id пользователя по правилам фронта (frontend.md §1) живёт в
+// TanStack Query, а здесь второй источник. Причина — правило FSD: features не импортирует
+// features, а createdBy нужен в features/create-shape. Целевое место — entities/user
+// (user как доменная сущность): тогда состояние пользователя лежит в одном слое, и
+// заглушка ANONYMOUS_USER_ID уйдёт вместе с настоящей авторизацией.
+// Задача: T1-11 в backlog, подробности — frontend.md §1.
+let currentUserId: string | null = null
 import {
   parseAuthResponse,
   requestCredentials,
@@ -16,6 +28,10 @@ export function getRefreshInFlight() {
   return refreshInFlight
 }
 
+export function getCurrentUserId(): string | null {
+  return currentUserId
+}
+
 export function getSessionRevision() {
   return sessionRevision
 }
@@ -28,6 +44,7 @@ export function subscribeToSessionExpiry(listener: () => void) {
 export function notifySessionExpired() {
   sessionRevision += 1
   clearAccessToken()
+  currentUserId = null
   listeners.forEach((listener) => listener())
 }
 
@@ -75,6 +92,7 @@ export function refreshSession(): Promise<AuthResponse | null> {
     const result = await parseAuthResponse(response)
     if (revision !== sessionRevision || pendingLogouts > 0) return null
     setAccessToken(result.accessToken)
+    currentUserId = result.user.id
     return result
   })().finally(() => {
     refreshInFlight = null
