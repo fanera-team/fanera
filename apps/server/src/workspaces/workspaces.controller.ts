@@ -21,6 +21,8 @@ import {
   Delete,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   Post,
@@ -158,6 +160,7 @@ export class WorkspacesController {
     description:
       'сокеты участника отключаются от досок воркспейса (`board:kicked`)',
   })
+  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse()
   @ApiErrors(403, 404, 409, 422)
   deleteMember(
