@@ -5,7 +5,7 @@ import {
 } from '@fanera/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PermissionService } from '../src/access/permission.service.js';
@@ -782,6 +782,276 @@ describe('Workspaces (e2e)', () => {
           .post(`/api/workspaces/${randomUUID()}/members`)
           .send({ userId: randomUUID(), role: 'viewer' })
           .expect(401);
+      });
+    });
+
+    describe('Удаление участника и выход (DELETE)', () => {
+      function deleteMember(
+        authorization: string,
+        workspaceId: string,
+        userId: string,
+      ) {
+        return request(app.getHttpServer())
+          .delete(`/api/workspaces/${workspaceId}/members/${userId}`)
+          .set('Authorization', authorization);
+      }
+
+      async function addMember(
+        workspaceId: string,
+        userId: string,
+        role: 'viewer' | 'editor' | 'owner',
+      ) {
+        return prisma.workspaceMember.create({
+          data: { workspaceId, userId, role },
+        });
+      }
+
+      function findMembership(workspaceId: string, userId: string) {
+        return prisma.workspaceMember.findUnique({
+          where: { workspaceId_userId: { workspaceId, userId } },
+        });
+      }
+
+      it('owner исключает участника, и доступ у него пропадает', async () => {
+        const owner = await createUser('Owner');
+        const viewer = await createUser('Viewer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, viewer.id, 'viewer');
+
+        const response = await deleteMember(
+          owner.authorization,
+          workspace.id,
+          viewer.id,
+        ).expect(204);
+
+        // 204 — без тела: контракт не обещает удалённого участника в ответе.
+        expect(response.text).toBe('');
+        expect(await findMembership(workspace.id, viewer.id)).toBeNull();
+        // У исключённого больше нет доступа к воркспейсу: 404, не 403.
+        await getMembers(viewer.authorization, workspace.id).expect(404);
+      });
+
+      it('editor не может исключить другого участника', async () => {
+        const owner = await createUser('Owner');
+        const editor = await createUser('Editor');
+        const victim = await createUser('Victim');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, editor.id, 'editor');
+        await addMember(workspace.id, victim.id, 'viewer');
+
+        await deleteMember(
+          editor.authorization,
+          workspace.id,
+          victim.id,
+        ).expect(403);
+
+        expect(await findMembership(workspace.id, victim.id)).not.toBeNull();
+      });
+
+      it('viewer не может исключить другого участника', async () => {
+        const owner = await createUser('Owner');
+        const viewer = await createUser('Viewer');
+        const victim = await createUser('Victim');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, viewer.id, 'viewer');
+        await addMember(workspace.id, victim.id, 'viewer');
+
+        await deleteMember(
+          viewer.authorization,
+          workspace.id,
+          victim.id,
+        ).expect(403);
+      });
+
+      it('участник может выйти сам', async () => {
+        const owner = await createUser('Owner');
+        const editor = await createUser('Editor');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, editor.id, 'editor');
+
+        await deleteMember(
+          editor.authorization,
+          workspace.id,
+          editor.id,
+        ).expect(204);
+
+        expect(await findMembership(workspace.id, editor.id)).toBeNull();
+        await getMembers(editor.authorization, workspace.id).expect(404);
+      });
+
+      it('владелец не может выйти из воркспейса', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await deleteMember(owner.authorization, workspace.id, owner.id).expect(
+          409,
+        );
+
+        // owner_id и членство не должны разъехаться.
+        expect(await findMembership(workspace.id, owner.id)).toMatchObject({
+          role: 'owner',
+        });
+      });
+
+      it('возвращает 404 при повторном удалении', async () => {
+        const owner = await createUser('Owner');
+        const viewer = await createUser('Viewer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, viewer.id, 'viewer');
+
+        await deleteMember(owner.authorization, workspace.id, viewer.id).expect(
+          204,
+        );
+        await deleteMember(owner.authorization, workspace.id, viewer.id).expect(
+          404,
+        );
+      });
+
+      it('возвращает 404, если цель не участник воркспейса', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        await deleteMember(
+          owner.authorization,
+          workspace.id,
+          randomUUID(),
+        ).expect(404);
+      });
+
+      it('не раскрывает чужой воркспейс', async () => {
+        const owner = await createUser('Owner');
+        const stranger = await createUser('Stranger');
+        const member = await createUser('Member');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, member.id, 'viewer');
+
+        await deleteMember(
+          stranger.authorization,
+          workspace.id,
+          member.id,
+        ).expect(404);
+      });
+
+      it('отклоняет невалидный userId до запроса в БД', async () => {
+        const owner = await createUser('Owner');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+
+        const response = await request(app.getHttpServer())
+          .delete(`/api/workspaces/${workspace.id}/members/not-a-uuid`)
+          .set('Authorization', owner.authorization)
+          .expect(422);
+
+        expect(response.body).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          errors: [{ field: 'userId' }],
+        });
+      });
+
+      it('закрывает удаление без токена', async () => {
+        await request(app.getHttpServer())
+          .delete(`/api/workspaces/${randomUUID()}/members/${randomUUID()}`)
+          .expect(401);
+      });
+
+      it('вместе с членством убирает роли участника на досках воркспейса', async () => {
+        const owner = await createUser('Owner');
+        const member = await createUser('Member');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, member.id, 'viewer');
+
+        const board = await prisma.board.create({
+          data: {
+            workspaceId: workspace.id,
+            ownerId: owner.id,
+            title: 'Доска',
+          },
+        });
+        await prisma.boardMember.create({
+          data: { boardId: board.id, userId: member.id, role: 'editor' },
+        });
+        const link = await prisma.shareLink.create({
+          data: {
+            boardId: board.id,
+            tokenHash: randomBytes(16),
+            role: 'editor',
+            createdBy: owner.id,
+          },
+        });
+        await prisma.boardLinkMember.create({
+          data: { linkId: link.id, userId: member.id, boardId: board.id },
+        });
+
+        await deleteMember(owner.authorization, workspace.id, member.id).expect(
+          204,
+        );
+
+        // Без каскада исключённый сохранил бы доступ к доске по явной роли (Р-14).
+        expect(await findMembership(workspace.id, member.id)).toBeNull();
+        expect(
+          await prisma.boardMember.count({
+            where: { boardId: board.id, userId: member.id },
+          }),
+        ).toBe(0);
+        expect(
+          await prisma.boardLinkMember.count({
+            where: { userId: member.id, boardId: board.id },
+          }),
+        ).toBe(0);
+
+        // Удаляем доступ, а не содержимое: доска и ссылка остаются на месте.
+        expect(await prisma.board.count({ where: { id: board.id } })).toBe(1);
+        expect(await prisma.shareLink.count({ where: { id: link.id } })).toBe(
+          1,
+        );
+      });
+
+      it('не трогает роли на досках другого воркспейса', async () => {
+        const owner = await createUser('Owner');
+        const member = await createUser('Member');
+        const first = await service.create(owner.id, { name: 'Первый' });
+        const second = await service.create(owner.id, { name: 'Второй' });
+        await addMember(first.id, member.id, 'viewer');
+        await addMember(second.id, member.id, 'viewer');
+
+        const board = await prisma.board.create({
+          data: {
+            workspaceId: second.id,
+            ownerId: owner.id,
+            title: 'Доска другого воркспейса',
+          },
+        });
+        await prisma.boardMember.create({
+          data: { boardId: board.id, userId: member.id, role: 'editor' },
+        });
+
+        await deleteMember(owner.authorization, first.id, member.id).expect(
+          204,
+        );
+
+        expect(
+          await prisma.boardMember.count({
+            where: { boardId: board.id, userId: member.id },
+          }),
+        ).toBe(1);
+      });
+
+      it('при двух одновременных удалениях один запрос получает 404', async () => {
+        const owner = await createUser('Owner');
+        const viewer = await createUser('Viewer');
+        const workspace = await service.create(owner.id, { name: 'Команда' });
+        await addMember(workspace.id, viewer.id, 'viewer');
+
+        const [first, second] = await Promise.all([
+          deleteMember(owner.authorization, workspace.id, viewer.id),
+          deleteMember(owner.authorization, workspace.id, viewer.id),
+        ]);
+
+        // Между проверкой и удалением членство мог убрать соседний запрос:
+        // deleteMany вернёт 0, и это 404, а не 500 от P2025.
+        expect([first.status, second.status].sort((a, b) => a - b)).toEqual([
+          204, 404,
+        ]);
+        expect(await findMembership(workspace.id, viewer.id)).toBeNull();
       });
     });
   });

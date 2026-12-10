@@ -18,6 +18,7 @@ import {
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -27,6 +28,7 @@ import {
 import {
   ApiCreatedResponse,
   ApiHeader,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
@@ -95,6 +97,15 @@ export class WorkspacesController {
     return this.workspaces.create(user.id, body, idempotencyKey);
   }
 
+  /**
+   * Добавление участника по `userId`, а не по email: пока почта не
+   * подтверждается (Р-55), адрес не доказывает владельца аккаунта, и доступ
+   * получил бы тот, кто зарегистрировался на чужой адрес. Приглашения по
+   * email — отдельная задача T4-05.
+   *
+   * В docs/system-design/api/rest_api.yml этой ручки пока нет: по Р-47 её
+   * контракт нужно согласовать отдельным PR с фронтом до мержа реализации.
+   */
   @Post(':workspaceId/members')
   @RequireRole({ workspace: 'editor' })
   @ApiHeader(IDEMPOTENCY_KEY_HEADER)
@@ -138,5 +149,22 @@ export class WorkspacesController {
     @Body({ schema: updateMemberRoleSchema }) body: UpdateMemberRole,
   ): Promise<WorkspaceMember> {
     return this.workspaces.changeRole(workspaceId, userId, body.role);
+  }
+
+  @Delete(':workspaceId/members/:userId')
+  @RequireRole({ workspace: 'viewer' })
+  @ApiOperation({
+    summary: 'Исключить участника (owner) или выйти самому',
+    description:
+      'сокеты участника отключаются от досок воркспейса (`board:kicked`)',
+  })
+  @ApiNoContentResponse()
+  @ApiErrors(403, 404, 409, 422)
+  deleteMember(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('workspaceId', { schema: uuidSchema }) workspaceId: string,
+    @Param('userId', { schema: uuidSchema }) userId: string,
+  ): Promise<void> {
+    return this.workspaces.deleteMember(user.id, workspaceId, userId);
   }
 }

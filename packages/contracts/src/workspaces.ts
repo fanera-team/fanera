@@ -51,6 +51,8 @@ export const updateMemberRoleSchema = z.strictObject({ role: roleSchema })
 
 export type UpdateMemberRole = z.infer<typeof updateMemberRoleSchema>
 
+// Тело POST /workspaces/{workspaceId}/members. Ручки пока нет в rest_api.yml:
+// по Р-47 контракт согласуется отдельным PR с фронтом до мержа реализации.
 export const addWorkspaceMemberBodySchema = z.strictObject({
   userId: uuidSchema,
   role: roleSchema,

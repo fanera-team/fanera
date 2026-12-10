@@ -11,6 +11,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpStatus,
   Injectable,
   NotFoundException,
@@ -153,5 +154,35 @@ export class WorkspacesService {
     if (!row) throw new NotFoundException();
 
     return toWorkspaceMember(row);
+  }
+
+  async deleteMember(
+    actorId: string,
+    workspaceId: string,
+    memberId: string,
+  ): Promise<void> {
+    const member = await this.workspaces.findMember(workspaceId, memberId);
+
+    if (!member) throw new NotFoundException();
+
+    const actorRole = await this.permissions.getWorkspaceRole(
+      actorId,
+      workspaceId,
+    );
+
+    // если не владелец пытается удалить не себя
+    if (actorRole !== 'owner' && actorId !== memberId)
+      throw new ForbiddenException();
+
+    const ownerId = await this.workspaces.findOwnerIdByWorkspaceId(workspaceId);
+
+    // если попытка удалить владельца
+    if (memberId === ownerId) throw new ConflictException();
+
+    // Между проверкой выше и удалением членство мог убрать параллельный
+    // запрос: тогда удалено 0 строк, и это тот же 404, что и «не участник».
+    const removed = await this.workspaces.deleteMember(workspaceId, memberId);
+
+    if (!removed) throw new NotFoundException();
   }
 }

@@ -64,6 +64,12 @@ export class WorkspacesRepository {
     return { workspace, membership };
   }
 
+  /**
+   * `tx` — транзакция идемпотентности: ключ и членство коммитятся вместе.
+   * `invitedBy` фиксирует, кто выдал доступ, — поле есть в схеме и нужно для
+   * истории. `select` возвращает пользователя, потому что ответ — Member,
+   * а не строка `workspace_members`.
+   */
   async addMember(
     tx: Prisma.TransactionClient,
     params: {
@@ -107,6 +113,34 @@ export class WorkspacesRepository {
         role: true,
         user: { select: { id: true, name: true } },
       },
+    });
+  }
+
+  /**
+   * Удаляет членство и все роли этого пользователя на досках воркспейса
+   * одной транзакцией. `deleteMany` вместо `delete`: если членство уже удалили
+   * параллельным запросом, вернётся 0, а не P2025 — сервис отдаст 404.
+   *
+   * Без каскада исключённый сохранил бы доступ к доскам воркспейса по явной
+   * роли на доске (Р-14), и «исключили» не значило бы «отобрали доступ».
+   */
+  async deleteMember(workspaceId: string, memberId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const removed = await tx.workspaceMember.deleteMany({
+        where: { workspaceId, userId: memberId },
+      });
+
+      if (removed.count === 0) return false;
+
+      await tx.boardMember.deleteMany({
+        where: { userId: memberId, board: { workspaceId } },
+      });
+
+      await tx.boardLinkMember.deleteMany({
+        where: { userId: memberId, board: { workspaceId } },
+      });
+
+      return true;
     });
   }
 }

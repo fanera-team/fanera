@@ -582,6 +582,45 @@ describe('Swagger (e2e)', () => {
     });
   });
 
+  it('удаление участника описано: 204 без тела и два UUID в пути', () => {
+    const operation = op(
+      'delete',
+      '/api/workspaces/{workspaceId}/members/{userId}',
+    );
+
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+        expect.objectContaining({
+          in: 'path',
+          name: 'userId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    // 204 по контракту — без тела, поэтому общая таблица с проверкой content
+    // для этого маршрута не подходит: проверяем отдельно.
+    expect(operation.responses['204']).toBeDefined();
+    expect(operation.responses['204'].content).toBeUndefined();
+
+    for (const status of [403, 404, 409, 422]) {
+      expect(operation.responses[String(status)]).toMatchObject({
+        content: {
+          'application/problem+json': {
+            schema: { $ref: '#/components/schemas/Problem' },
+          },
+        },
+      });
+    }
+  });
+
   it.each([
     [
       'post',
