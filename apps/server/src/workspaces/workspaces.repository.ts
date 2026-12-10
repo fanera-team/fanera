@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../infra/prisma/prisma.service.js';
 import type { Role } from '@fanera/contracts';
 
@@ -106,14 +106,27 @@ export class WorkspacesRepository {
 
     if (!member) return null;
 
-    return this.prisma.workspaceMember.update({
-      where: { workspaceId_userId: { workspaceId, userId } },
-      data: { role },
-      select: {
-        role: true,
-        user: { select: { id: true, name: true } },
-      },
-    });
+    // Запись может удалиться после findUnique; P2025 — это отсутствующая запись,
+    // а не ошибка обновления, поэтому сервис должен вернуть 404.
+    try {
+      return await this.prisma.workspaceMember.update({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        data: { role },
+        select: {
+          role: true,
+          user: { select: { id: true, name: true } },
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   /**
