@@ -88,7 +88,7 @@ export class WorkspacesRepository {
     | { status: 'limit' }
   > {
     await tx.$queryRaw`
-        SELECT id FROM core.workspace
+        SELECT id FROM core.workspaces
         WHERE id = ${params.workspaceId}::uuid
         -- пессимистическая блокировка
         -- блокирует строку от конкурентных изменений другими транзакциями
