@@ -8,6 +8,7 @@ export type { BoardTool } from './board-toolbar/board-tools'
 export { BoardZoomControl } from './board-zoom-control/board-zoom-control'
 export type { BoardZoomControlProps } from './board-zoom-control/board-zoom-control'
 export { Button } from './button/button'
+export { CatalogMessage } from './catalog-message/catalog-message'
 export { Checkbox } from './checkbox/checkbox'
 export {
   Form,

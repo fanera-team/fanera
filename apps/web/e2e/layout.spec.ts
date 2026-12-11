@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { authResponseSchema } from '@fanera/contracts'
+import { authResponseSchema, workspaceListSchema } from '@fanera/contracts'
 
-test.use({ locale: 'en-US' })
+test.use({ locale: 'en-US', colorScheme: 'light' })
 
 const mockAuthResponse = authResponseSchema.parse({
   accessToken: 'e2e-access-token',
@@ -13,6 +13,13 @@ const mockAuthResponse = authResponseSchema.parse({
   },
 })
 
+const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
+const mockWorkspaceList = workspaceListSchema.parse({
+  items: [
+    { id: workspaceId, name: 'Fanera Team', myRole: 'owner', createdAt: '2026-12-09T12:00:00Z' },
+  ],
+})
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/refresh', async (route) => {
     await route.fulfill({
@@ -20,6 +27,12 @@ test.beforeEach(async ({ page }) => {
       contentType: 'application/json',
       body: JSON.stringify(mockAuthResponse),
     })
+  })
+  await page.route('**/api/workspaces', async (route) => {
+    const headers = await route.request().allHeaders()
+    expect(route.request().method()).toBe('GET')
+    expect(headers.authorization).toBe(`Bearer ${mockAuthResponse.accessToken}`)
+    await route.fulfill({ json: mockWorkspaceList })
   })
 })
 
@@ -62,11 +75,31 @@ test('на узком экране Sidebar открывается и закры�
   await expect(sidebar).toBeHidden()
 })
 
+test('список воркспейсов доступен в обеих темах и открывает доски выбранного пространства', async ({
+  page,
+}) => {
+  await page.goto('/workspaces')
+
+  const row = page.getByRole('button', { name: /Fanera Team/ })
+  const lightTheme = page.getByRole('button', { name: 'Light theme' })
+  const darkTheme = page.getByRole('button', { name: 'Dark theme' })
+
+  await expect(lightTheme).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).toBeVisible()
+  await darkTheme.click()
+  await expect(darkTheme).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).toBeVisible()
+
+  await row.click()
+  await expect(page).toHaveURL(`/w/${workspaceId}`)
+  await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
+})
+
 test('каталог досок открывается по прямой ссылке и сохраняет состояние Sidebar при переходе домой', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/w/2841e293-0869-456f-a9f1-633f7b6218d4')
+  await page.goto(`/w/${workspaceId}`)
 
   const sidebar = page.getByRole('complementary', { name: 'Navigation' })
   await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()

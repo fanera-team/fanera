@@ -50,6 +50,7 @@ beforeEach(async () => {
     'fetch',
     vi.fn(async (path: string) => {
       if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+      if (path === '/api/workspaces') return Response.json({ items: [] })
       throw new Error(`Unexpected request: ${path}`)
     }),
   )
@@ -70,9 +71,15 @@ describe('Root route', () => {
       await router.navigate('/')
       vi.stubGlobal(
         'fetch',
-        vi.fn(async () =>
-          authenticated ? Response.json(mockAuthResponse) : new Response(null, { status: 401 }),
-        ),
+        vi.fn(async (path: string) => {
+          if (path === '/api/auth/refresh') {
+            return authenticated
+              ? Response.json(mockAuthResponse)
+              : new Response(null, { status: 401 })
+          }
+          if (path === '/api/workspaces') return Response.json({ items: [] })
+          throw new Error(`Unexpected request: ${path}`)
+        }),
       )
 
       renderApp()
@@ -180,6 +187,7 @@ describe('App layout', () => {
     const fetchMock = vi.fn(async (path: string) => {
       if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
       if (path === '/api/auth/logout') return new Response(null, { status: 204 })
+      if (path === '/api/workspaces') return Response.json({ items: [] })
       throw new Error(`Unexpected request: ${path}`)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -217,6 +225,7 @@ describe('App layout', () => {
       vi.fn(async (path: string) => {
         if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
         if (path === '/api/auth/logout') return new Response(null, { status: 503 })
+        if (path === '/api/workspaces') return Response.json({ items: [] })
         throw new Error(`Unexpected request: ${path}`)
       }),
     )
