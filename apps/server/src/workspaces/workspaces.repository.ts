@@ -3,6 +3,22 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../infra/prisma/prisma.service.js';
 import type { Role } from '@fanera/contracts';
 
+type AddMemberParams = {
+  workspaceId: string;
+  actorId: string;
+  userId: string;
+  role: Role;
+  limit: number;
+};
+
+type AddMemberResult =
+  | {
+      status: 'created';
+      member: { role: Role; user: { id: string; name: string } };
+    }
+  | { status: 'duplicate' }
+  | { status: 'limit' };
+
 @Injectable()
 export class WorkspacesRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -72,31 +88,45 @@ export class WorkspacesRepository {
    */
   async addMember(
     tx: Prisma.TransactionClient,
-    params: {
-      workspaceId: string;
-      actorId: string;
-      userId: string;
-      role: Role;
-      limit: number;
-    },
-  ): Promise<
-    | {
-        status: 'created';
-        member: { role: Role; user: { id: string; name: string } };
-      }
-    | { status: 'duplicate' }
-    | { status: 'limit' }
-  > {
+    params: AddMemberParams,
+  ): Promise<AddMemberResult> {
+    await this.lockWorkspaceForMemberInsertion(tx, params.workspaceId);
+
+    const inserted = await this.insertMemberIfWithinLimit(tx, params);
+
+    if (inserted === 0) {
+      return this.resolveFailedMemberInsertion(tx, params);
+    }
+
+    return {
+      status: 'created',
+      member: await this.findCreatedMember(
+        tx,
+        params.workspaceId,
+        params.userId,
+      ),
+    };
+  }
+
+  private async lockWorkspaceForMemberInsertion(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+  ): Promise<void> {
     await tx.$queryRaw`
         SELECT id FROM core.workspaces
-        WHERE id = ${params.workspaceId}::uuid
+        WHERE id = ${workspaceId}::uuid
         -- пессимистическая блокировка
         -- блокирует строку от конкурентных изменений другими транзакциями
         -- блокирует от UPDATE, DELETE, SELECT ... FOR UPDATE
         FOR UPDATE
     `;
+  }
 
-    const insert = await tx.$executeRaw`
+  private async insertMemberIfWithinLimit(
+    tx: Prisma.TransactionClient,
+    params: AddMemberParams,
+  ): Promise<number> {
+    return tx.$executeRaw`
         INSERT INTO core.workspace_members (workspace_id, user_id, role, invited_by)
         SELECT ${params.workspaceId}::uuid,
                ${params.userId}::uuid,
@@ -110,34 +140,39 @@ export class WorkspacesRepository {
         ) < ${params.limit}
         -- защита от дубликатов: если пользователь уже состоит в этом workspace, ничего не делаем
         ON CONFLICT (workspace_id, user_id) DO NOTHING`;
+  }
 
-    // если не удалось вставить, значит пользователь существует, либо достигнут лимит
-    if (insert === 0) {
-      const memberExists = await tx.workspaceMember.findUnique({
-        where: {
-          workspaceId_userId: {
-            workspaceId: params.workspaceId,
-            userId: params.userId,
-          },
+  private async resolveFailedMemberInsertion(
+    tx: Prisma.TransactionClient,
+    params: AddMemberParams,
+  ): Promise<{ status: 'duplicate' } | { status: 'limit' }> {
+    const memberExists = await tx.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: params.workspaceId,
+          userId: params.userId,
         },
-        select: { userId: true },
-      });
+      },
+      select: { userId: true },
+    });
 
-      return { status: memberExists ? 'duplicate' : 'limit' };
-    }
+    return { status: memberExists ? 'duplicate' : 'limit' };
+  }
 
-    return {
-      status: 'created',
-      member: await tx.workspaceMember.findUniqueOrThrow({
-        where: {
-          workspaceId_userId: {
-            workspaceId: params.workspaceId,
-            userId: params.userId,
-          },
-        },
-        select: { role: true, user: { select: { id: true, name: true } } },
-      }),
-    };
+  private async findCreatedMember(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    userId: string,
+  ): Promise<{
+    role: Role;
+    user: { id: string; name: string };
+  }> {
+    return tx.workspaceMember.findUniqueOrThrow({
+      where: {
+        workspaceId_userId: { workspaceId, userId },
+      },
+      select: { role: true, user: { select: { id: true, name: true } } },
+    });
   }
 
   async findOwnerIdByWorkspaceId(workspaceId: string): Promise<string | null> {
