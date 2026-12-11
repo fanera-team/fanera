@@ -5,7 +5,8 @@ import { defineConfig, loadEnv } from 'vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const proxyTarget = env.API_PROXY_TARGET || env.VITE_API_URL || 'http://localhost:3001'
+  const apiProxyTarget = env.API_PROXY_TARGET || env.VITE_API_URL || 'http://localhost:3001'
+  const collabProxyTarget = env.COLLAB_PROXY_TARGET || 'http://localhost:3002'
 
   return {
     plugins: [react(), tailwindcss()],
@@ -17,8 +18,11 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         '/api': {
-          target: proxyTarget,
-          changeOrigin: true,
+          target: apiProxyTarget,
+        },
+        '/collab/': {
+          target: collabProxyTarget,
+          ws: true,
         },
       },
     },

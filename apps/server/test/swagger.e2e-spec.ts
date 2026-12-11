@@ -136,16 +136,23 @@ describe('Swagger (e2e)', () => {
       '/api/workspaces/{workspaceId}/boards',
       200,
       'Boards',
-      [401, 404, 422, 501],
+      [401, 404, 422],
     ],
     [
       'post',
       '/api/workspaces/{workspaceId}/boards',
       201,
       'Boards',
-      [400, 401, 403, 404, 422, 501],
+      [400, 401, 403, 404, 422],
     ],
-    ['get', '/api/boards/{boardId}', 200, 'Boards', [401, 404, 422, 501]],
+    ['get', '/api/boards/{boardId}', 200, 'Boards', [401, 404, 422]],
+    [
+      'patch',
+      '/api/boards/{boardId}',
+      200,
+      'Boards',
+      [400, 401, 403, 404, 422],
+    ],
   ] as const)(
     '%s %s описывает успешный ответ и ошибки Problem',
     (method, path, status, tag, errors) => {
@@ -188,6 +195,7 @@ describe('Swagger (e2e)', () => {
       ['get', '/api/workspaces/{workspaceId}/boards'],
       ['post', '/api/workspaces/{workspaceId}/boards'],
       ['get', '/api/boards/{boardId}'],
+      ['patch', '/api/boards/{boardId}'],
     ]) {
       expect(op(method, path).security).toEqual([{ bearerAuth: [] }]);
     }
@@ -370,18 +378,42 @@ describe('Swagger (e2e)', () => {
         }),
       ]),
     );
-    const get = op('get', '/api/boards/{boardId}');
-    expect(get.parameters).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          in: 'path',
-          name: 'boardId',
-          required: true,
-          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
-        }),
-      ]),
+    const patch = op('patch', '/api/boards/{boardId}');
+    expect(patch.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            required: ['title'],
+            additionalProperties: false,
+            properties: {
+              title: { type: 'string', minLength: 1, maxLength: 200 },
+            },
+          },
+        },
+      },
+    });
+    expect(patch.requestBody).not.toHaveProperty(
+      'content.application/json.schema.properties.favorite',
     );
-    for (const response of [create.responses['201'], get.responses['200']]) {
+    const get = op('get', '/api/boards/{boardId}');
+    for (const operation of [get, patch]) {
+      expect(operation.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            in: 'path',
+            name: 'boardId',
+            required: true,
+            schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+          }),
+        ]),
+      );
+    }
+    for (const response of [
+      create.responses['201'],
+      get.responses['200'],
+      patch.responses['200'],
+    ]) {
       expect(response).toMatchObject({
         content: {
           'application/json': {
@@ -391,14 +423,11 @@ describe('Swagger (e2e)', () => {
       });
     }
     expect(doc.components.schemas.Board).toMatchObject({
-      required: expect.arrayContaining([
-        'id',
-        'title',
-        'workspaceId',
-        'collab',
-      ]),
-      properties: { collab: { required: ['url', 'namespace'] } },
+      required: expect.arrayContaining(['id', 'title', 'workspaceId']),
     });
+    expect(doc.components.schemas.Board).not.toHaveProperty(
+      'properties.collab',
+    );
   });
 
   it('список воркспейсов описывает элементы и роль пользователя', () => {
@@ -441,11 +470,21 @@ describe('Swagger (e2e)', () => {
       { title: '   ' },
     ],
     ['get', '/api/boards/not-a-uuid', undefined],
+    [
+      'patch',
+      '/api/boards/00000000-0000-4000-8000-000000000001',
+      { title: '   ' },
+    ],
   ] as const)(
     '%s %s: невалидные данные действительно возвращают 422 Problem',
     async (method, path, body) => {
       const http = request(app.getHttpServer());
-      const req = method === 'post' ? http.post(path) : http.get(path);
+      const req =
+        method === 'post'
+          ? http.post(path)
+          : method === 'patch'
+            ? http.patch(path)
+            : http.get(path);
       if (!path.startsWith('/api/auth/')) {
         req.set('Authorization', `Bearer ${accessToken}`);
       } else {

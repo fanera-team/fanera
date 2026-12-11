@@ -14,6 +14,11 @@
 
 ## 1. Подключение (handshake)
 
+Адрес подключения берётся из `location.origin`, namespace `/collab` и транспортный
+путь `/collab/socket.io` фиксированы. REST-ответ `Board` не содержит адрес collab.
+В production nginx направляет `/collab/` на процессы collab; локально тот же путь
+проксирует Vite на `http://localhost:3002` (настраивается через `COLLAB_PROXY_TARGET`).
+
 ```ts
 // Тот же домен, что у фронта: nginx ведёт /collab/ на процессы collab с affinity по boardId (architecture §1).
 // path обязателен: по умолчанию socket.io ходит на /socket.io/, и nginx не отправил бы запрос в collab
@@ -31,7 +36,7 @@ const socket = io(`${location.origin}/collab`, {     // namespace /collab
 Сервер (middleware `io.use`):
 
 1. проверяет JWT → `socket.data.userId`; `protocolVersion` ниже минимальной → `connect_error {code: 'UPGRADE_REQUIRED'}`, клиент показывает «обновите страницу» и не переподключается ([deep-dive §17](../deep-dive.md#версии-клиента-и-схемы-р-28));
-2. проверяет `Origin` (защита от cross-site WebSocket hijacking);
+2. проверяет `Origin` (защита от cross-site WebSocket hijacking): допустим только origin фронта из `WEB_ORIGIN` (локально `http://localhost:5173`). Origin collab-процесса (`:3002`) допустимым значением не является: браузер всегда присылает origin страницы, а не адрес проксируемой цели;
 3. считает роль на доске → `socket.data.role`. Нет доступа → `connect_error` с `{code: 'NOT_FOUND'}`;
 4. проверяет лимиты: на доске ≤ 100 редакторов и ≤ 300 зрителей, иначе `{code: 'BOARD_FULL'}`. Доска ещё копируется (`status = copying`) → `{code: 'BOARD_NOT_READY'}` ([deep-dive §16](../deep-dive.md#доска-копирование-boardsstatus));
 5. `socket.join(['board:' + boardId, 'user:' + userId, 'board:' + boardId + ':user:' + userId])`:

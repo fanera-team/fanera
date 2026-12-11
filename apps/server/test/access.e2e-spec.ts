@@ -107,12 +107,12 @@ describe('Access (e2e)', () => {
       .send(body)
       .expect(403);
 
-    // Эндпоинт ещё не реализован (#68), но guard editor пропускает.
+    // Guard editor пропускает к созданию доски.
     await request(app.getHttpServer())
       .post(`/api/workspaces/${workspace.id}/boards`)
       .set('Authorization', editor.authorization)
       .send(body)
-      .expect(501);
+      .expect(201);
   });
 
   it('не раскрывает чужой воркспейс и закрывает запросы без токена', async () => {
@@ -339,7 +339,7 @@ describe('Access (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/api/boards/${board.id}`)
       .set('Authorization', owner.authorization)
-      .expect(501);
+      .expect(200);
 
     await request(app.getHttpServer())
       .get(`/api/boards/${board.id}`)
