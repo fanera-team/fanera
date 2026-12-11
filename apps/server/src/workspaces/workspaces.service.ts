@@ -107,13 +107,6 @@ export class WorkspacesService {
 
         if (!userExists) throw new NotFoundException();
 
-        const memberExists = await this.workspaces.findMember(
-          workspaceId,
-          memberId,
-        );
-
-        if (memberExists) throw new ConflictException();
-
         const result = await this.workspaces.addMember(tx, {
           workspaceId,
           actorId,
