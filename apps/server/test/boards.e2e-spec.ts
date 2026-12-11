@@ -25,7 +25,7 @@ class FailingRepository extends BoardsRepository {
     tx: Prisma.TransactionClient,
     params: { workspaceId: string; title: string; ownerId: string },
   ): Promise<never> {
-    await tx.board.create({ data: params });
+    await super.create(tx, params);
     throw new Error('boom');
   }
 }
