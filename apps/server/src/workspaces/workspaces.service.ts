@@ -17,8 +17,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { IdempotencyService } from '../common/idempotency/idempotency.service.js';
-import { Prisma } from '../generated/prisma/client.js';
-import { isUniqueViolation } from '../infra/prisma/is-unique-violation.js';
 import { toWorkspace, toWorkspaceMember } from './workspaces.mapper.js';
 import { WorkspacesRepository } from './workspaces.repository.js';
 import { PermissionService } from '../access/permission.service.js';
@@ -82,72 +80,59 @@ export class WorkspacesService {
     role: Role,
     idempotencyKey?: string,
   ): Promise<WorkspaceMember> {
-    try {
-      return await this.idempotency.run(
-        {
-          userId: actorId,
-          key: idempotencyKey,
-          operation: 'workspace.addMember',
-          request: {
-            method: 'POST',
-            path: `/workspaces/${workspaceId}/members`,
-            body: { userId: memberId, role },
-          },
-          status: HttpStatus.CREATED,
-          responseSchema: workspaceMemberSchema,
+    return this.idempotency.run(
+      {
+        userId: actorId,
+        key: idempotencyKey,
+        operation: 'workspace.addMember',
+        request: {
+          method: 'POST',
+          path: `/workspaces/${workspaceId}/members`,
+          body: { userId: memberId, role },
         },
-        async (tx) => {
-          const actorRole = await this.permissions.getWorkspaceRole(
-            actorId,
-            workspaceId,
-          );
+        status: HttpStatus.CREATED,
+        responseSchema: workspaceMemberSchema,
+      },
+      async (tx) => {
+        const actorRole = await this.permissions.getWorkspaceRole(
+          actorId,
+          workspaceId,
+        );
 
-          if (actorRole !== 'owner' && role === 'owner') {
-            throw new BadRequestException();
-          }
+        if (actorRole !== 'owner' && role === 'owner') {
+          throw new BadRequestException();
+        }
 
-          const userExists = await this.users.findById(memberId);
+        const userExists = await this.users.findById(memberId);
 
-          if (!userExists) throw new NotFoundException();
+        if (!userExists) throw new NotFoundException();
 
-          const memberExists = await this.workspaces.findMember(
-            workspaceId,
-            memberId,
-          );
+        const memberExists = await this.workspaces.findMember(
+          workspaceId,
+          memberId,
+        );
 
-          if (memberExists) throw new ConflictException();
+        if (memberExists) throw new ConflictException();
 
-          const result = await this.workspaces.addMember(tx, {
-            workspaceId,
-            actorId,
-            userId: memberId,
-            role,
-            limit: WORKSPACE_MEMBER_LIMIT,
-          });
+        const result = await this.workspaces.addMember(tx, {
+          workspaceId,
+          actorId,
+          userId: memberId,
+          role,
+          limit: WORKSPACE_MEMBER_LIMIT,
+        });
 
-          if (result.status === 'limit') {
-            throw new ConflictException({ code: 'WORKSPACE_MEMBER_LIMIT' });
-          }
+        if (result.status === 'limit') {
+          throw new ConflictException({ code: 'WORKSPACE_MEMBER_LIMIT' });
+        }
 
-          if (result.status === 'duplicate') {
-            throw new ConflictException();
-          }
+        if (result.status === 'duplicate') {
+          throw new ConflictException();
+        }
 
-          return toWorkspaceMember(result.member);
-        },
-      );
-    } catch (error) {
-      if (
-        isUniqueViolation(error, {
-          modelName: Prisma.ModelName.WorkspaceMember,
-          constraintIndex: 'workspace_members_pkey',
-        })
-      ) {
-        throw new ConflictException();
-      }
-
-      throw error;
-    }
+        return toWorkspaceMember(result.member);
+      },
+    );
   }
 
   async changeRole(
