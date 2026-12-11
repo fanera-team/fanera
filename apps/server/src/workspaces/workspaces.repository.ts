@@ -185,12 +185,6 @@ export class WorkspacesRepository {
   }
 
   async updateRole(workspaceId: string, userId: string, role: Role) {
-    const member = await this.prisma.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId } },
-    });
-
-    if (!member) return null;
-
     // Запись может удалиться после findUnique; P2025 — это отсутствующая запись,
     // а не ошибка обновления, поэтому сервис должен вернуть 404.
     try {
