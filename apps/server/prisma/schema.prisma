@@ -3,8 +3,10 @@
 // Таблицы и поля — по docs/system-design/database/core.dbml
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // Нужен для partial index каталога (where: raw(...)) в модели Board.
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -142,6 +144,8 @@ model Board {
   shareLinks  ShareLink[]
   linkMembers BoardLinkMember[]
 
+  // Каталог воркспейса: корзина не должна попадать в индекс (database/README.md §8).
+  @@index([workspaceId, updatedAt(sort: Desc)], map: "boards_catalog_idx", where: raw("deleted_at IS NULL"))
   @@map("boards")
   @@schema("core")
 }

@@ -1,6 +1,12 @@
-import { useTranslation } from 'react-i18next'
+import { useAuthQuery } from '@/features/auth'
+import { WorkspacesCatalog } from './WorkspacesCatalog'
 
 export function WorkspacesPage() {
-  const { t } = useTranslation('ui')
-  return <h1>{t('workspaces.title')}</h1>
+  const { data: user } = useAuthQuery()
+
+  return (
+    <div className="px-4 py-10 sm:px-8 sm:py-16 xl:py-24">
+      {user && <WorkspacesCatalog userId={user.id} />}
+    </div>
+  )
 }
