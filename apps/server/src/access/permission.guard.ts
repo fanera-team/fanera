@@ -1,4 +1,4 @@
-import { uuidSchema, type Role } from '@fanera/contracts';
+import type { Role } from '@fanera/contracts';
 import {
   ForbiddenException,
   Injectable,
@@ -12,7 +12,6 @@ import {
   requireAuthenticatedUser,
   type RequestWithUser,
 } from '../common/authenticated-user.js';
-import { validationException } from '../common/validation-error.js';
 import { PermissionService } from './permission.service.js';
 import {
   ACCESS_SCOPES,
@@ -20,6 +19,7 @@ import {
   type AccessScope,
 } from './require-role.decorator.js';
 import { hasRoleAtLeast } from './role-hierarchy.js';
+import { parseUuidField } from '../common/parse-uuid.js';
 
 /**
  * Через PermissionService проверяет, хватает ли пользователю роли из @RequireRole.
@@ -94,11 +94,7 @@ function readUuidParam(
   request: Request,
   name: 'boardId' | 'workspaceId',
 ): string {
-  const parsed = uuidSchema.safeParse(request.params[name]);
-  if (!parsed.success) {
-    throw validationException(parsed.error.issues, name);
-  }
-  return parsed.data;
+  return parseUuidField(request.params[name], name);
 }
 
 /** Добавили новый scope, но забыли ветку в resolveHttpRole — падаем явно. */

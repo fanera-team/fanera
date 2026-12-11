@@ -45,7 +45,7 @@ import { ApiErrors } from '../common/openapi/api-errors.decorator.js';
 import { IDEMPOTENCY_KEY_HEADER } from '../common/openapi/headers.js';
 import { WorkspacesService } from './workspaces.service.js';
 import { RequireRole } from '../access/require-role.decorator.js';
-import { parseUserId } from './parse-user-id.js';
+import { parseUuidField } from '../common/parse-uuid.js';
 
 @ApiAccessTokenAuth()
 @Controller('workspaces')
@@ -159,7 +159,7 @@ export class WorkspacesController {
   ): Promise<WorkspaceMember> {
     return this.workspaces.changeRole(
       workspaceId,
-      parseUserId(userId),
+      parseUuidField(userId, 'userId'),
       body.role,
     );
   }
@@ -187,7 +187,7 @@ export class WorkspacesController {
     return this.workspaces.deleteMember(
       user.id,
       workspaceId,
-      parseUserId(userId),
+      parseUuidField(userId, 'userId'),
     );
   }
 }
