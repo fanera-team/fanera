@@ -153,6 +153,27 @@ describe('Swagger (e2e)', () => {
       'Boards',
       [400, 401, 403, 404, 422],
     ],
+    [
+      'get',
+      '/api/workspaces/{workspaceId}/members',
+      200,
+      'Workspaces',
+      [401, 404, 422],
+    ],
+    [
+      'patch',
+      '/api/workspaces/{workspaceId}/members/{userId}',
+      200,
+      'Workspaces',
+      [401, 403, 404, 409, 422],
+    ],
+    [
+      'post',
+      '/api/workspaces/{workspaceId}/members',
+      201,
+      'Workspaces',
+      [401, 403, 404, 409, 422],
+    ],
   ] as const)(
     '%s %s описывает успешный ответ и ошибки Problem',
     (method, path, status, tag, errors) => {
@@ -449,6 +470,184 @@ describe('Swagger (e2e)', () => {
     expect(doc.components.schemas.Workspace).toMatchObject({
       required: ['id', 'name', 'myRole', 'createdAt'],
     });
+  });
+
+  it('участники воркспейса описаны схемой Member с источником роли', () => {
+    const operation = op('get', '/api/workspaces/{workspaceId}/members');
+
+    // Имя параметра важно не только для документации: guard ищет в маршруте
+    // именно `workspaceId`, иначе проверка роли не сработает.
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    expect(operation.responses['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: {
+            required: ['items'],
+            properties: {
+              items: {
+                type: 'array',
+                items: { $ref: '#/components/schemas/Member' },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // Member в rest_api.yml — общая схема для участников воркспейса и доски.
+    // Если разойдётся с ней, фронт получит другой контракт, чем читает в доке.
+    expect(doc.components.schemas.Member).toMatchObject({
+      type: 'object',
+      required: ['user', 'role', 'source'],
+      properties: {
+        user: { $ref: '#/components/schemas/UserPublic' },
+        role: { $ref: '#/components/schemas/Role' },
+        source: {
+          type: 'string',
+          enum: ['workspace', 'board', 'link'],
+        },
+      },
+    });
+  });
+
+  it('смена роли участника описана: два UUID в пути, тело с role и ответ Member', () => {
+    const operation = op(
+      'patch',
+      '/api/workspaces/{workspaceId}/members/{userId}',
+    );
+
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+        expect.objectContaining({
+          in: 'path',
+          name: 'userId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    expect(operation.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['role'],
+            additionalProperties: false,
+            properties: {
+              role: { $ref: '#/components/schemas/Role' },
+            },
+          },
+        },
+      },
+    });
+
+    // PATCH по контракту отвечает 200 и обновлённым Member, а не 201.
+    expect(operation.responses['200']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Member' },
+        },
+      },
+    });
+  });
+
+  it('добавление участника описано: UUID воркспейса, тело userId + role и ответ Member', () => {
+    const operation = op('post', '/api/workspaces/{workspaceId}/members');
+
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    // Без схемы тела Swagger не покажет контракт, а сервер не проверит роль
+    // и userId: editor смог бы отправить что угодно.
+    expect(operation.requestBody).toMatchObject({
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['userId', 'role'],
+            additionalProperties: false,
+            properties: {
+              userId: { type: 'string', format: 'uuid' },
+              role: { $ref: '#/components/schemas/Role' },
+            },
+          },
+        },
+      },
+    });
+
+    expect(operation.responses['201']).toMatchObject({
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/Member' },
+        },
+      },
+    });
+  });
+
+  it('удаление участника описано: 204 без тела и два UUID в пути', () => {
+    const operation = op(
+      'delete',
+      '/api/workspaces/{workspaceId}/members/{userId}',
+    );
+
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          in: 'path',
+          name: 'workspaceId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+        expect.objectContaining({
+          in: 'path',
+          name: 'userId',
+          required: true,
+          schema: expect.objectContaining({ type: 'string', format: 'uuid' }),
+        }),
+      ]),
+    );
+
+    // 204 по контракту — без тела, поэтому общая таблица с проверкой content
+    // для этого маршрута не подходит: проверяем отдельно.
+    expect(operation.responses['204']).toBeDefined();
+    expect(operation.responses['204'].content).toBeUndefined();
+
+    for (const status of [403, 404, 409, 422]) {
+      expect(operation.responses[String(status)]).toMatchObject({
+        content: {
+          'application/problem+json': {
+            schema: { $ref: '#/components/schemas/Problem' },
+          },
+        },
+      });
+    }
   });
 
   it.each([
