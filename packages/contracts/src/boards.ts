@@ -19,12 +19,6 @@ export type BoardSummary = z.infer<typeof boardSummarySchema>
 export const boardSchema = boardSummarySchema
   .extend({
     workspaceId: uuidSchema,
-    collab: z
-      .object({
-        url: z.string().meta({ example: 'wss://collab.fanera.app' }),
-        namespace: z.string().meta({ example: '/collab' }),
-      })
-      .meta({ description: 'Куда подключаться по WebSocket за содержимым' }),
   })
   .meta({ id: 'Board' })
 
@@ -39,8 +33,18 @@ export const listBoardsQuerySchema = paginationQuerySchema
 
 export type ListBoardsQuery = z.infer<typeof listBoardsQuerySchema>
 
+export const boardTitleSchema = z.string().trim().min(1).max(200)
+
 export const createBoardBodySchema = z.strictObject({
-  title: z.string().trim().min(1).max(200),
+  title: boardTitleSchema,
 })
 
 export type CreateBoardBody = z.infer<typeof createBoardBodySchema>
+
+// В #68 PATCH принимает только title. favorite появится на вехе 4;
+// целевой контракт PATCH (title + favorite) — в rest_api.yml.
+export const updateBoardBodySchema = z.strictObject({
+  title: boardTitleSchema,
+})
+
+export type UpdateBoardBody = z.infer<typeof updateBoardBodySchema>
