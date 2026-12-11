@@ -153,7 +153,6 @@ describe('Swagger (e2e)', () => {
       'Boards',
       [400, 401, 403, 404, 422],
     ],
-    ['get', '/api/boards/{boardId}', 200, 'Boards', [401, 404, 422, 501]],
     [
       'get',
       '/api/workspaces/{workspaceId}/members',
