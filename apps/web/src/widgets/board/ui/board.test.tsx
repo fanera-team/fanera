@@ -43,6 +43,7 @@ vi.mock('react-konva', async () => {
         {children}
       </div>
     )),
+    Shape: () => null,
     Rect: () => <div data-testid="rect" />,
     Ellipse: () => <div data-testid="ellipse" />,
   }
@@ -62,6 +63,7 @@ describe('Board', () => {
     useCanvasStore.setState({
       camera: { x: 0, y: 0, scale: 1 },
       target: { x: 0, y: 0, scale: 1 },
+      gridVisible: true,
     })
     useElementsStore.setState({ elements: [] })
   })
@@ -74,11 +76,14 @@ describe('Board', () => {
     expect(screen.getByText('100%')).toBeInTheDocument()
   })
 
-  test('выбирает инструмент фигуры и отключает ещё не готовые', () => {
+  test('переключается с курсора на стикер и сохраняет недоступность текста', async () => {
+    const user = userEvent.setup()
     render(<Board />)
 
-    expect(screen.getByRole('button', { name: 'Фигура' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Стикер' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Выбор' })).toHaveAttribute('aria-pressed', 'true')
+    const sticky = screen.getByRole('button', { name: 'Стикер' })
+    await user.click(sticky)
+    expect(sticky).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Текст' })).toBeDisabled()
   })
 
@@ -149,14 +154,15 @@ describe('Board', () => {
     expect(screen.getByText('475%')).toBeInTheDocument()
   })
 
-  test('создаёт фигуру по клику на холст', async () => {
+  test('открывает доску с курсором и не создаёт фигуру по клику или клавише R', async () => {
     const user = userEvent.setup()
     render(<Board />)
 
-    await user.click(screen.getByTestId('stage'))
+    expect(screen.getByRole('button', { name: 'Выбор' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Фигура' })).toBeDisabled()
 
-    const elements = useElementsStore.getState().elements
-    expect(elements).toHaveLength(1)
-    expect(elements[0].z).toBeTruthy()
+    await user.keyboard('r')
+    await user.click(screen.getByTestId('stage'))
+    expect(useElementsStore.getState().elements).toHaveLength(0)
   })
 })

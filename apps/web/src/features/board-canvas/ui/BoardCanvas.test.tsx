@@ -1,11 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { ReactNode } from 'react'
 import { useCanvasStore } from '@/entities/canvas'
-import { useElementsStore } from '@/entities/element'
+import { createStickyElement, useElementsStore } from '@/entities/element'
 import { BoardCanvas } from './BoardCanvas'
 
 interface StageProps {
@@ -25,41 +25,51 @@ interface LayerProps {
 }
 
 vi.mock('react-konva', async () => {
-  const { forwardRef } = await import('react')
+  const { forwardRef, useImperativeHandle, useRef } = await import('react')
 
   return {
-    Stage: ({ width, height, className, children, onClick }: StageProps) => (
-      <div
-        data-testid="stage"
-        data-width={String(width)}
-        data-height={String(height)}
-        className={className}
-        onClick={(domEvent) => {
-          const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
-            .split(',')
-            .map(Number)
+    Stage: forwardRef(({ width, height, className, children, onClick }: StageProps, ref) => {
+      const content = useRef<HTMLDivElement>(null)
+      useImperativeHandle(ref, () => ({ getContent: () => content.current }))
+      return (
+        <div
+          ref={content}
+          data-testid="stage"
+          data-width={String(width)}
+          data-height={String(height)}
+          className={className}
+          onClick={(domEvent) => {
+            const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
+              .split(',')
+              .map(Number)
 
-          onClick?.({
-            evt: { button: domEvent.button },
-            currentTarget: { getStage: () => ({ getPointerPosition: () => ({ x, y }) }) },
-          } as unknown as KonvaEventObject<MouseEvent>)
-        }}
-      >
-        {children}
-      </div>
-    ),
-    Layer: forwardRef<HTMLDivElement, LayerProps>(({ x, y, scaleX, scaleY, children }, ref) => (
-      <div
-        ref={ref}
-        data-testid="layer"
-        data-x={String(x)}
-        data-y={String(y)}
-        data-scale-x={String(scaleX)}
-        data-scale-y={String(scaleY)}
-      >
-        {children}
-      </div>
-    )),
+            onClick?.({
+              evt: { button: domEvent.button },
+              currentTarget: { getStage: () => ({ getPointerPosition: () => ({ x, y }) }) },
+            } as unknown as KonvaEventObject<MouseEvent>)
+          }}
+        >
+          {children}
+        </div>
+      )
+    }),
+    Layer: forwardRef(({ x = 0, y = 0, scaleX = 1, scaleY = 1, children }: LayerProps, ref) => {
+      useImperativeHandle(ref, () => ({ position: () => ({ x, y }), scaleX: () => scaleX }))
+      return (
+        <div
+          data-testid="layer"
+          data-x={String(x)}
+          data-y={String(y)}
+          data-scale-x={String(scaleX)}
+          data-scale-y={String(scaleY)}
+        >
+          {children}
+        </div>
+      )
+    }),
+    Group: ({ children }: { children?: ReactNode }) => <>{children}</>,
+    Text: () => null,
+    Shape: () => null,
     Rect: ({ x, y, width, height, fill, stroke }: Record<string, unknown>) => (
       <div
         data-testid="rect"
@@ -127,7 +137,7 @@ describe('BoardCanvas', () => {
     const stage = screen.getByTestId('stage')
     expect(stage).toHaveAttribute('data-width', '800')
     expect(stage).toHaveAttribute('data-height', '600')
-    expect(stage).toHaveClass('cursor-default')
+    expect(stage).not.toHaveClass('cursor-default')
     expect(screen.getByTestId('layer')).toBeInTheDocument()
   })
 
@@ -177,5 +187,39 @@ describe('BoardCanvas', () => {
     render(<BoardCanvas width={800} height={600} onClick={null} />)
 
     await user.click(screen.getByTestId('stage'))
+  })
+
+  test('saves a draft once when an outside pointerdown is followed by blur', async () => {
+    const user = userEvent.setup()
+    const sticky = createStickyElement({
+      x: 400,
+      y: 200,
+      w: 300,
+      h: 300,
+      z: '1',
+      createdBy: element.createdBy,
+    })
+    useElementsStore.getState().addElement(sticky)
+    render(<BoardCanvas width={800} height={600} activeTool="sticky" onClick={null} />)
+
+    await user.tab()
+    await user.keyboard('{Enter}')
+    const editor = screen.getByRole('textbox')
+    expect(editor).toHaveFocus()
+    await user.type(editor, 'Draft')
+
+    const writes = vi.fn()
+    const unsubscribe = useElementsStore.subscribe(writes)
+    try {
+      // Capture and blur can run before React removes the textarea.
+      act(() => {
+        fireEvent.pointerDown(screen.getByTestId('stage'), { button: 0 })
+        fireEvent.blur(editor)
+      })
+      expect(writes).toHaveBeenCalledTimes(1)
+      expect(useElementsStore.getState().elements).toMatchObject([{ id: sticky.id, text: 'Draft' }])
+    } finally {
+      unsubscribe()
+    }
   })
 })

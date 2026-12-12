@@ -21,6 +21,7 @@ vi.mock('react-konva', async () => {
         {children}
       </div>
     )),
+    Shape: () => null,
     Rect: () => <div data-testid="rect" />,
     Ellipse: () => <div data-testid="ellipse" />,
   }

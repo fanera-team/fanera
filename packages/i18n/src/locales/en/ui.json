@@ -71,9 +71,9 @@
   },
   "board": {
     "title": "Board",
+    "showGrid": "Show grid",
     "toolbar": "Board tools",
     "toolShortcut": "{{tool}} · {{shortcut}}",
-    "create5000": "Create 5000 elements",
     "tools": {
       "select": "Select",
       "sticky": "Sticky note",
@@ -83,7 +83,46 @@
     },
     "sticky": {
       "title": "Sticky note",
-      "colorLabel": "New sticky note color"
+      "colorLabel": "New sticky note color",
+      "properties": "Sticky note properties",
+      "textColor": "Text color",
+      "background": "Background",
+      "fontFamily": "Font family",
+      "fontSize": "Font size",
+      "alignment": "Text alignment",
+      "horizontalAlign": "Horizontal alignment",
+      "verticalAlign": "Vertical alignment",
+      "opacity": "Opacity",
+      "opacityValue": "{{value}}%",
+      "layers": "Layers",
+      "editText": "Edit sticky note text",
+      "editNamed": "Edit sticky note “{{text}}”",
+      "palette": {
+        "yellow": "Yellow",
+        "pink": "Pink",
+        "green": "Green",
+        "blue": "Blue",
+        "peach": "Peach",
+        "paleYellow": "Pale yellow",
+        "graphite": "Graphite",
+        "red": "Red",
+        "orange": "Orange",
+        "ink": "Dark brown"
+      },
+      "align": {
+        "left": "Left",
+        "center": "Center",
+        "right": "Right",
+        "top": "Top",
+        "middle": "Middle",
+        "bottom": "Bottom"
+      },
+      "layer": {
+        "back": "Send to back",
+        "backward": "Send backward",
+        "forward": "Bring forward",
+        "front": "Bring to front"
+      }
     },
     "colors": {
       "yellow": "Yellow",
