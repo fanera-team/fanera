@@ -40,7 +40,7 @@ const lineOf = (text, index) => text.slice(0, index).split('\n').length;
     if (!id || cells.length < 7) return;
     // повтор id молча заменил бы первую строку и спрятал её ошибки
     if (tasks.has(id)) return fail(file, `строки ${tasks.get(id).line} и ${i + 1}: задача ${id} описана дважды`);
-    tasks.set(id, { depsCell: cells[5], line: i + 1 });
+    tasks.set(id, { depsCell: cells[6], line: i + 1 });
   });
   // { id, inRange }: inRange — номер получен разворачиванием диапазона «T2-01…T2-18»
   const expand = (cell, line) => {
