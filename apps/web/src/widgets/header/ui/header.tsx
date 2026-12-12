@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Avatar,
@@ -26,6 +27,7 @@ export interface HeaderProps {
   onProfile?: () => void
   onSettings?: () => void
   onSignOut?: () => void
+  actions?: ReactNode
   className?: string
 }
 
@@ -36,6 +38,7 @@ export function Header({
   onProfile,
   onSettings,
   onSignOut,
+  actions,
   className,
 }: HeaderProps) {
   const { t } = useTranslation('ui')
@@ -60,10 +63,18 @@ export function Header({
             <Icon name="menu" />
           </Button>
         )}
-        <Logo size={24} kind="lockup" />
+        {actions ? (
+          <>
+            <Logo size={24} className="sm:hidden" />
+            <Logo size={24} kind="lockup" className="sm:inline-flex hidden" />
+          </>
+        ) : (
+          <Logo size={24} kind="lockup" />
+        )}
       </div>
 
-      <div className="gap-3 flex items-center">
+      <div className="gap-2 sm:gap-3 flex items-center">
+        {actions}
         <ThemeToggle />
         <DropdownMenu>
           <DropdownMenuTrigger
