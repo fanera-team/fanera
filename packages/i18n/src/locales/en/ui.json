@@ -69,6 +69,37 @@
   "notFound": {
     "title": "Page not found"
   },
+  "landing": {
+    "heroTitle": "Shared boards for your team",
+    "heroDescription": "Create a board, add sticky notes, shapes and arrows, invite your colleagues and edit everything together in real time. Changes are saved automatically.",
+    "ctaRegister": "Create account",
+    "ctaSignIn": "Sign in",
+    "benefitsTitle": "Why Fanera",
+    "benefits": {
+      "collaborationTitle": "In real time",
+      "collaborationDescription": "Several people edit the same board at the same time and see each other's changes right away.",
+      "elementsTitle": "Sticky notes, shapes and arrows",
+      "elementsDescription": "Put your ideas on the canvas with familiar elements: sticky notes, text, shapes and connectors.",
+      "autosaveTitle": "Saved automatically",
+      "autosaveDescription": "Edits save themselves: close the tab and come back later, the board will be right where you left it."
+    },
+    "stepsTitle": "How to get started",
+    "steps": {
+      "createTitle": "Create a board",
+      "createDescription": "Sign up and create your first workspace and board.",
+      "addTitle": "Add elements",
+      "addDescription": "Place sticky notes, shapes and text directly on the canvas.",
+      "inviteTitle": "Invite your colleagues",
+      "inviteDescription": "Share a link to the board and work together."
+    },
+    "previewTitle": "Board preview",
+    "previewBoardTitle": "Release plan",
+    "previewStickyIdea": "Idea",
+    "previewStickyPlan": "Plan",
+    "previewStickyDone": "Done",
+    "finalTitle": "Ready to try it?",
+    "finalDescription": "Create an account and your first board in a minute."
+  },
   "board": {
     "title": "Board",
     "toolbar": "Board tools",

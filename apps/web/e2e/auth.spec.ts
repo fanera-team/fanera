@@ -97,8 +97,36 @@ test('показывает ошибку 401 при входе с неверны�
   await expect(page).toHaveURL('/login')
 })
 
+test('гость на корне видит лендинг и переходит к регистрации', async ({ page }) => {
+  await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401 }))
+
+  await page.goto('/')
+
+  await expect(page).toHaveURL('/')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Совместные доски для команды' }),
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Почему Fanera' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Пример доски' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Создать аккаунт' }).first().click()
+
+  await expect(page).toHaveURL('/register')
+  await expect(page.getByRole('heading', { name: 'Регистрация' })).toBeVisible()
+})
+
+test('гость на лендинге переходит ко входу', async ({ page }) => {
+  await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401 }))
+
+  await page.goto('/')
+
+  await page.getByRole('link', { name: 'Войти' }).first().click()
+
+  await expect(page).toHaveURL('/login')
+  await expect(page.getByRole('heading', { name: 'Вход' })).toBeVisible()
+})
+
 for (const path of [
-  '/',
   '/workspaces',
   '/w/2841e293-0869-456f-a9f1-633f7b6218d4',
   '/b/00d771f2-4c28-4d24-8b05-299eb7ab6001',

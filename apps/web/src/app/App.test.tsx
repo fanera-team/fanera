@@ -62,34 +62,45 @@ afterEach(() => {
 })
 
 describe('Root route', () => {
-  it.each([
-    { authenticated: false, destination: '/login', heading: 'Sign in' },
-    { authenticated: true, destination: '/workspaces', heading: 'Workspaces' },
-  ])(
-    'checks the session before redirecting to $destination',
-    async ({ authenticated, destination, heading }) => {
-      await router.navigate('/')
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (path: string) => {
-          if (path === '/api/auth/refresh') {
-            return authenticated
-              ? Response.json(mockAuthResponse)
-              : new Response(null, { status: 401 })
-          }
-          if (path === '/api/workspaces') return Response.json({ items: [] })
-          throw new Error(`Unexpected request: ${path}`)
-        }),
-      )
+  it('shows the landing to an anonymous user after checking the session', async () => {
+    await router.navigate('/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return new Response(null, { status: 401 })
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
 
-      renderApp()
+    renderApp()
 
-      expect(screen.getByRole('status')).toBeInTheDocument()
-      expect(router.state.location.pathname).toBe('/')
-      expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
-      expect(router.state.location.pathname).toBe(destination)
-    },
-  )
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Shared boards for your team' }),
+    ).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Why Fanera' })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('redirects an authenticated user from the root to workspaces', async () => {
+    await router.navigate('/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+        if (path === '/api/workspaces') return Response.json({ items: [] })
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
+
+    renderApp()
+
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(await screen.findByRole('heading', { name: 'Workspaces' })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/workspaces')
+  })
 })
 
 describe('Board route', () => {
