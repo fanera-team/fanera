@@ -1,16 +1,59 @@
 import { create } from 'zustand'
-import type { Element } from '@fanera/contracts'
+import { ElementEnum } from '@fanera/contracts'
+import type { BoardElement, StickyPatch } from './board-element'
+import { compareByZ, getLayerDestination, nextZKeyFrom, type LayerMove } from '../lib/z-order'
 
 interface ElementsState {
-  elements: Element[]
-  addElement: (element: Element) => void
-  addElements: (elements: Element[]) => void
+  elements: BoardElement[]
+  addElement: (element: BoardElement) => void
+  addElements: (elements: BoardElement[]) => void
+  updateSticky: (id: string, patch: StickyPatch) => void
+  moveSticky: (id: string, move: LayerMove) => void
 }
 
 export const useElementsStore = create<ElementsState>((set) => ({
   elements: [],
-
   addElement: (element) => set((state) => ({ elements: [...state.elements, element] })),
-
   addElements: (elements) => set((state) => ({ elements: [...state.elements, ...elements] })),
+  updateSticky: (id, patch) =>
+    set(({ elements }) => ({
+      elements: elements.map((element) =>
+        element.id === id && element.type === ElementEnum.STICKY
+          ? {
+              ...element,
+              ...patch,
+              style: { ...element.style, ...patch.style },
+              updatedAt: Date.now(),
+            }
+          : element,
+      ),
+    })),
+  moveSticky: (id, move) =>
+    set((state) => {
+      const sorted = [...state.elements].sort(compareByZ)
+      const index = sorted.findIndex(
+        (element) => element.id === id && element.type === ElementEnum.STICKY,
+      )
+      if (index < 0) return state
+      const destination = getLayerDestination(move, index, sorted.length - 1)
+      if (index === destination) return state
+
+      // Переиспользуем ключи на затронутом отрезке. Серия перемещений не удлиняет их.
+      const keys = sorted.map((element) => element.z)
+      if (new Set(keys).size !== keys.length) {
+        let last: string | null = null
+        sorted.forEach((_, position) => {
+          last = nextZKeyFrom(last)
+          keys[position] = last
+        })
+      }
+      const [sticky] = sorted.splice(index, 1)
+      sorted.splice(destination, 0, sticky)
+      const updatedAt = Date.now()
+      return {
+        elements: sorted.map((element, position) =>
+          element.z === keys[position] ? element : { ...element, z: keys[position], updatedAt },
+        ),
+      }
+    }),
 }))

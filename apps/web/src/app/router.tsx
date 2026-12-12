@@ -26,9 +26,9 @@ export const router = createBrowserRouter([
         children: [
           { path: routes.workspaces, element: <WorkspacesPage /> },
           { path: routes.workspaceBoards, element: <BoardsPage /> },
+          { path: routes.board, element: <BoardPage /> },
         ],
       },
-      { path: routes.board, element: <BoardPage /> },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

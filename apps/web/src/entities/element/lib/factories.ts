@@ -5,6 +5,38 @@ import {
   STICKY_COLOR_PALETTE,
 } from '../config/elementDefaults'
 import { nextZKeyFrom } from './z-order'
+import { DEFAULT_STICKY_STYLE } from '../config/sticky'
+import type { BoardSticky } from '../model/board-element'
+
+export function createStickyElement({
+  x,
+  y,
+  w,
+  h,
+  z,
+  createdBy,
+  fill = DEFAULT_STICKY_STYLE.fill,
+}: Pick<BoardSticky, 'x' | 'y' | 'w' | 'h' | 'z' | 'createdBy'> & {
+  fill?: string
+}): BoardSticky {
+  const createdAt = Date.now()
+  return {
+    id: crypto.randomUUID(),
+    type: ElementEnum.STICKY,
+    x,
+    y,
+    w,
+    h,
+    z,
+    createdBy,
+    createdAt,
+    updatedAt: createdAt,
+    rotation: 0,
+    opacity: 1,
+    verticalAlign: 'middle',
+    style: { ...DEFAULT_STICKY_STYLE, fill },
+  }
+}
 
 export interface CreateShapeElementParams {
   x: number

@@ -1,0 +1,257 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { authResponseSchema } from '@fanera/contracts'
+
+test.use({ locale: 'en-US', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+
+const session = authResponseSchema.parse({
+  accessToken: 'e2e-access-token',
+  expiresIn: 900,
+  user: {
+    id: '3f2c7b5e-4a1d-4f89-8d21-7c8f10a2b345',
+    name: 'E2E User',
+    avatarUrl: null,
+  },
+})
+
+async function openBoard(page: Page, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((value) => localStorage.setItem('fanera-theme', value), theme)
+  await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: session }))
+  await page.goto('/b/00d771f2-4c28-4d24-8b05-299eb7ab6001')
+  if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  const canvas = page.locator('canvas')
+  await expect(canvas).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Show grid' })).toBeChecked()
+  const { x, y, width } = (await canvas.boundingBox())!
+  return { canvas, x, y, width }
+}
+
+function chooseSticky(page: Page) {
+  return page.getByRole('button', { name: 'Sticky note', exact: true }).click()
+}
+
+function editorOn(page: Page) {
+  return page.getByRole('textbox', { name: 'Edit sticky note text' })
+}
+
+test('перемещает стикер и меняет размер от угла при зуме', async ({ page }) => {
+  const { canvas, x: canvasX, y: canvasY } = await openBoard(page)
+  await expect(canvas).toHaveCSS('cursor', /pointer-light\.svg/)
+  await chooseSticky(page)
+  await page.mouse.click(canvasX + 580, canvasY + 280)
+  await editorOn(page).fill('Move me')
+  await editorOn(page).press('Enter')
+  await page.keyboard.press('v')
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(page.getByText('125%')).toBeVisible()
+
+  const note = page.getByRole('button', { name: 'Edit sticky note “Move me”' })
+  const before = (await note.boundingBox())!
+  const moveX = before.x + before.width / 2
+  const moveY = before.y + before.height / 2
+  await page.mouse.move(moveX, moveY)
+  await expect(canvas).toHaveCSS('cursor', /move-light\.svg/)
+  await page.mouse.down()
+  await page.mouse.move(moveX + 80, moveY + 45, { steps: 4 })
+  await page.mouse.up()
+  const moved = (await note.boundingBox())!
+  expect(moved.x - before.x).toBeCloseTo(80)
+  expect(moved.y - before.y).toBeCloseTo(45)
+
+  // The placement tool must not start another note when a resize handle is pressed.
+  await chooseSticky(page)
+  const handle = page.locator('[data-resize-corner="nw"]')
+  await expect(handle).toHaveCSS('cursor', /nwse-light\.svg/)
+  const corner = (await handle.boundingBox())!
+  const x = corner.x + corner.width / 2
+  const y = corner.y + corner.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 50, y - 25, { steps: 4 })
+  await page.mouse.up()
+  const resized = (await note.boundingBox())!
+  expect(resized.x - moved.x).toBeCloseTo(-50)
+  expect(resized.y - moved.y).toBeCloseTo(-25)
+  expect(resized.width - moved.width).toBeCloseTo(50)
+  expect(resized.height - moved.height).toBeCloseTo(25)
+  await expect
+    .poll(() => pixelAt(canvas, resized.x - canvasX + 14, resized.y - canvasY + 14))
+    .toEqual([255, 225, 116, 255])
+  await expect(editorOn(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Edit sticky note/ })).toHaveCount(1)
+})
+
+function pixelAt(canvas: Locator, x: number, y: number) {
+  return canvas.evaluate(
+    (element: HTMLCanvasElement, { x, y }) =>
+      Array.from(element.getContext('2d')!.getImageData(x, y, 1, 1).data),
+    { x, y },
+  )
+}
+
+async function dragWithMiddleButton(page: Page, x: number, y: number, dx: number, dy: number) {
+  await page.mouse.move(x, y)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(x + dx, y + dy, { steps: 4 })
+}
+
+test('сетка следует за панорамой и масштабом и пропускает клик по холсту', async ({ page }) => {
+  const { canvas, x, y, width } = await openBoard(page)
+  await expect.poll(async () => (await pixelAt(canvas, 40, 67))[3]).toBeGreaterThan(0)
+  expect((await pixelAt(canvas, 42, 67))[3]).toBe(0)
+
+  await dragWithMiddleButton(page, x + 400, y + 307, 13, 17)
+  await expect.poll(async () => (await pixelAt(canvas, 53, 67))[3]).toBeGreaterThan(0)
+  expect((await pixelAt(canvas, 40, 67))[3]).toBe(0)
+  await page.mouse.up({ button: 'middle' })
+
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(page.getByText('125%')).toBeVisible()
+  const centerX = width / 2
+  const gridLine = Math.round(centerX + (320 + 13 - centerX) * 1.25)
+  await expect.poll(async () => (await pixelAt(canvas, gridLine, 63))[3]).toBeGreaterThan(0)
+  expect((await pixelAt(canvas, gridLine + 50, 63))[3]).toBeGreaterThan(0)
+  expect((await pixelAt(canvas, gridLine + 40, 63))[3]).toBe(0)
+
+  const grid = page.getByRole('switch', { name: 'Show grid' })
+  await grid.click()
+  await expect(grid).not.toBeChecked()
+  await expect.poll(async () => (await pixelAt(canvas, gridLine, 63))[3]).toBe(0)
+  await grid.click()
+  await expect(grid).toBeChecked()
+  await expect.poll(async () => (await pixelAt(canvas, gridLine, 63))[3]).toBeGreaterThan(0)
+
+  await chooseSticky(page)
+  await page.mouse.click(x + 736, y + 400)
+  await expect(editorOn(page)).toBeFocused()
+})
+
+test('стикер по клику сразу принимает ввод, сохраняет текст и отменяет правку', async ({
+  page,
+}) => {
+  const { canvas, x, y } = await openBoard(page)
+  await chooseSticky(page)
+  await page.mouse.click(x + 580, y + 280)
+  const editor = editorOn(page)
+  await expect(editor).toBeFocused()
+  await expect.poll(() => pixelAt(canvas, 870, 570)).toEqual([255, 225, 116, 255])
+  expect(await pixelAt(canvas, 890, 570)).toEqual([0, 0, 0, 0])
+
+  await page.keyboard.type('First line')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('Second line')
+  await expect(editor).toHaveValue('First line\nSecond line')
+  await page.keyboard.press('Enter')
+  await expect(editor).toHaveCount(0)
+
+  await page.mouse.dblclick(x + 630, y + 330)
+  await expect(editor).toHaveValue('First line\nSecond line')
+  await editor.fill('Discard this')
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await page.mouse.dblclick(x + 630, y + 330)
+  await expect(editor).toHaveValue('First line\nSecond line')
+
+  await editor.fill('Saved outside')
+  await page.mouse.click(x + 1000, y + 350)
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit sticky note “Saved outside”' })).toHaveCount(
+    1,
+  )
+  await expect(page.getByRole('button', { name: /^Edit sticky note/ })).toHaveCount(1)
+})
+
+test('обратное протягивание задаёт размеры, Escape отменяет жест, редактор следует за камерой', async ({
+  page,
+}) => {
+  const { canvas, x, y } = await openBoard(page)
+  await chooseSticky(page)
+  await page.mouse.move(x + 900, y + 520)
+  await page.mouse.down()
+  await page.mouse.move(x + 650, y + 310)
+  await expect.poll(async () => (await pixelAt(canvas, 670, 330))[3]).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect.poll(async () => (await pixelAt(canvas, 670, 330))[3]).toBe(0)
+  await expect(editorOn(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Edit sticky note/ })).toHaveCount(0)
+
+  await page.keyboard.press('s')
+  await page.mouse.move(x + 900, y + 520)
+  await page.mouse.down()
+  await page.mouse.move(x + 650, y + 310)
+  await page.mouse.up()
+  const editor = editorOn(page)
+  await expect(editor).toBeFocused()
+  await expect.poll(() => pixelAt(canvas, 660, 320)).toEqual([255, 225, 116, 255])
+  expect((await pixelAt(canvas, 630, 330))[3]).toBe(0)
+  expect((await pixelAt(canvas, 910, 330))[3]).toBe(0)
+  expect((await pixelAt(canvas, 670, 530))[3]).toBe(0)
+  await editor.fill('Draft')
+  const before = (await editor.boundingBox())!
+  await dragWithMiddleButton(page, x + 850, y + 580, 53, 37)
+  const afterPan = (await editor.boundingBox())!
+  expect(afterPan.x - before.x).toBeCloseTo(53)
+  expect(afterPan.y - before.y).toBeCloseTo(37)
+  await page.mouse.up({ button: 'middle' })
+  await page.mouse.wheel(0, -80)
+  await expect.poll(async () => (await editor.boundingBox())!.width).toBeGreaterThan(afterPan.width)
+  const afterZoom = (await editor.boundingBox())!
+  const zoom = afterZoom.width / afterPan.width
+  expect(afterZoom.x).toBeCloseTo(x + 903 + (afterPan.x - x - 903) * zoom, 1)
+  expect(afterZoom.y).toBeCloseTo(y + 617 + (afterPan.y - y - 617) * zoom, 1)
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue('Draft')
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`свойства и порядок перекрывающихся стикеров в теме ${theme}`, async ({ page }) => {
+    const { canvas, x, y } = await openBoard(page, theme)
+    const panel = page.getByRole('complementary', { name: 'Sticky note properties' })
+    const editor = editorOn(page)
+    await chooseSticky(page)
+    await page.mouse.click(x + 480, y + 300)
+    await editor.press('Enter')
+    await page.mouse.click(x + 650, y + 260)
+    await editor.press('Enter')
+    const backgrounds = panel.getByRole('group', { name: 'Background' })
+    await backgrounds.getByRole('button', { name: 'Blue' }).click()
+    await page.mouse.click(x + 600, y + 280)
+    await editor.fill('Top')
+    await editor.press('Enter')
+
+    await backgrounds.getByRole('button', { name: 'Pink' }).click()
+    await panel
+      .getByRole('group', { name: 'Text color' })
+      .getByRole('button', { name: 'Red' })
+      .click()
+    await panel.getByRole('button', { name: 'XL', exact: true }).click()
+    await panel.getByRole('button', { name: 'Right', exact: true }).click()
+    await panel.getByRole('button', { name: 'Bottom', exact: true }).click()
+    await panel.getByRole('slider', { name: 'Opacity' }).press('Home')
+    await expect(panel.getByRole('slider')).toHaveAttribute('aria-valuetext', '0%')
+    await expect.poll(() => pixelAt(canvas, 670, 330)).toEqual([184, 221, 248, 255])
+    await panel.getByRole('slider', { name: 'Opacity' }).press('End')
+    await expect.poll(() => pixelAt(canvas, 670, 330)).toEqual([247, 201, 210, 255])
+
+    await expect(panel.getByRole('button', { name: 'Bring forward' })).toBeDisabled()
+    await panel.getByRole('button', { name: 'Send backward' }).click()
+    await expect.poll(() => pixelAt(canvas, 670, 330)).toEqual([184, 221, 248, 255])
+    expect(await pixelAt(canvas, 620, 350)).toEqual([247, 201, 210, 255])
+    await panel.getByRole('button', { name: 'Send to back' }).click()
+    await expect.poll(() => pixelAt(canvas, 620, 350)).toEqual([255, 225, 116, 255])
+    await expect(panel.getByRole('button', { name: 'Send to back' })).toBeDisabled()
+    await panel.getByRole('button', { name: 'Bring forward' }).click()
+    await expect.poll(() => pixelAt(canvas, 620, 350)).toEqual([247, 201, 210, 255])
+    expect(await pixelAt(canvas, 670, 330)).toEqual([184, 221, 248, 255])
+    await panel.getByRole('button', { name: 'Bring to front' }).click()
+    await expect.poll(() => pixelAt(canvas, 670, 330)).toEqual([247, 201, 210, 255])
+
+    await page.mouse.dblclick(x + 850, y + 570)
+    await expect(editor).toHaveValue('Top')
+    await expect(editor).toHaveCSS('color', 'rgb(217, 45, 59)')
+    await expect(editor).toHaveCSS('font-size', '24px')
+    await expect(editor).toHaveCSS('text-align', 'right')
+    const box = (await editor.boundingBox())!
+    expect(box.y + box.height - y).toBeCloseTo(548)
+  })
+}

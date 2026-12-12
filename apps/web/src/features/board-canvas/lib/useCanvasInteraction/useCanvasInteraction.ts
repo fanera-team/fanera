@@ -24,6 +24,7 @@ type UseCanvasInteractionReturn = {
 
 interface UseCanvasInteractionParams {
   layerRef: RefObject<LayerType | null>
+  onCameraApplied?: (camera: Camera) => void
 }
 
 function applyLayer(layer: LayerType | null, camera: Camera) {
@@ -36,6 +37,7 @@ function applyLayer(layer: LayerType | null, camera: Camera) {
 
 export function useCanvasInteraction({
   layerRef,
+  onCameraApplied,
 }: UseCanvasInteractionParams): UseCanvasInteractionReturn {
   const camera = useCanvasStore((state) => state.camera)
 
@@ -49,7 +51,9 @@ export function useCanvasInteraction({
   useEffect(() => {
     if (!isPanning) return
 
-    applyLayer(layerRef.current, cameraController.getTarget())
+    const target = cameraController.getTarget()
+    applyLayer(layerRef.current, target)
+    onCameraApplied?.(target)
   })
 
   const handleMouseDown = useCallback((e: KonvaEventObject<MouseEvent>) => {
@@ -59,6 +63,7 @@ export function useCanvasInteraction({
     const isMiddleButton = e.evt.button === PAN_MOUSE_BUTTON
     if (!isMiddleButton) return
 
+    e.evt.preventDefault()
     setIsPanning(true)
     lastPointer.current = pointerPos
   }, [])
@@ -78,9 +83,10 @@ export function useCanvasInteraction({
 
       cameraController.setTarget(pannedCamera)
       applyLayer(layerRef.current, pannedCamera)
+      onCameraApplied?.(pannedCamera)
       lastPointer.current = pointerPos
     },
-    [isPanning, layerRef],
+    [isPanning, layerRef, onCameraApplied],
   )
 
   const handleMouseUp = useCallback(() => {

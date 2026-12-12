@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useBoardToolShortcuts } from '@/features/board-controls'
 import { BoardCanvas } from '@/features/board-canvas'
-import { useCreateShape } from '@/features/create-shape'
 import {
   CAMERA_BUTTON_ZOOM_STEP,
   CAMERA_DEFAULT_ZOOM,
@@ -14,27 +14,29 @@ import {
 import {
   BoardToolbar,
   BoardZoomControl,
-  StickyColorPicker,
+  Label,
+  Switch,
   type BoardTool,
-  type StickyColor,
 } from '@/shared/components/ui'
 import { useResizeObserver } from '@/shared/lib/hooks'
 import { cn } from '@/shared/lib/utils'
 
-const DISABLED_TOOLS: readonly BoardTool[] = ['arrow', 'select', 'sticky', 'text']
+const DISABLED_TOOLS: readonly BoardTool[] = ['arrow', 'text', 'shape']
 
 export interface BoardProps {
   className?: string
 }
 
 export function Board({ className }: BoardProps) {
-  const [activeTool, setActiveTool] = useState<BoardTool>('shape')
-  const [color, setColor] = useState<StickyColor>('yellow')
+  const { t } = useTranslation('ui')
+  const gridSwitchId = useId()
+  const [activeTool, setActiveTool] = useState<BoardTool>('select')
 
   const canvasContainer = useRef<HTMLDivElement>(null)
   const containerSize = useResizeObserver(canvasContainer)
   const camera = useCanvasStore((state) => state.camera)
-  const { handleCanvasClick } = useCreateShape({ activeTool, color })
+  const gridVisible = useCanvasStore((state) => state.gridVisible)
+  const setGridVisible = useCanvasStore((state) => state.setGridVisible)
 
   useBoardToolShortcuts({
     activeTool,
@@ -64,7 +66,7 @@ export function Board({ className }: BoardProps) {
         <BoardCanvas
           width={containerSize.width}
           height={containerSize.height}
-          onClick={handleCanvasClick}
+          activeTool={activeTool}
         />
       </div>
 
@@ -77,21 +79,25 @@ export function Board({ className }: BoardProps) {
             className="pointer-events-auto"
           />
         </div>
-        <div className="gap-4 flex flex-wrap items-end justify-between">
-          <StickyColorPicker
-            selectedColor={color}
-            onColorChange={setColor}
-            className="pointer-events-auto"
-          />
-          <BoardZoomControl
-            zoomPercent={Math.round(camera.scale * 100)}
-            onZoomIn={() => zoomBy(CAMERA_BUTTON_ZOOM_STEP)}
-            onZoomOut={() => zoomBy(-CAMERA_BUTTON_ZOOM_STEP)}
-            onResetScale={() => zoomTo(CAMERA_DEFAULT_ZOOM)}
-            canZoomIn={camera.scale < CAMERA_ZOOM_CONFIG.max}
-            canZoomOut={camera.scale > CAMERA_ZOOM_CONFIG.min}
-            className="pointer-events-auto"
-          />
+        <div className="gap-4 flex flex-wrap items-end">
+          <div className="gap-2 ml-auto flex flex-wrap items-end">
+            <Label
+              htmlFor={gridSwitchId}
+              className="border-border bg-card gap-2 px-3 pointer-events-auto h-[58px] rounded-[10px] border"
+            >
+              <Switch id={gridSwitchId} checked={gridVisible} onCheckedChange={setGridVisible} />
+              {t('board.showGrid')}
+            </Label>
+            <BoardZoomControl
+              zoomPercent={Math.round(camera.scale * 100)}
+              onZoomIn={() => zoomBy(CAMERA_BUTTON_ZOOM_STEP)}
+              onZoomOut={() => zoomBy(-CAMERA_BUTTON_ZOOM_STEP)}
+              onResetScale={() => zoomTo(CAMERA_DEFAULT_ZOOM)}
+              canZoomIn={camera.scale < CAMERA_ZOOM_CONFIG.max}
+              canZoomOut={camera.scale > CAMERA_ZOOM_CONFIG.min}
+              className="pointer-events-auto"
+            />
+          </div>
         </div>
       </div>
     </div>

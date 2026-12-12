@@ -71,9 +71,9 @@
   },
   "board": {
     "title": "Доска",
+    "showGrid": "Показать сетку",
     "toolbar": "Инструменты доски",
     "toolShortcut": "{{tool}} · {{shortcut}}",
-    "create5000": "Создать 5000 элементов",
     "tools": {
       "select": "Выбор",
       "sticky": "Стикер",
@@ -83,7 +83,46 @@
     },
     "sticky": {
       "title": "Стикер",
-      "colorLabel": "Цвет нового стикера"
+      "colorLabel": "Цвет нового стикера",
+      "properties": "Свойства стикера",
+      "textColor": "Цвет текста",
+      "background": "Фон",
+      "fontFamily": "Семейство шрифтов",
+      "fontSize": "Размер шрифта",
+      "alignment": "Выравнивание текста",
+      "horizontalAlign": "Выравнивание по горизонтали",
+      "verticalAlign": "Выравнивание по вертикали",
+      "opacity": "Непрозрачность",
+      "opacityValue": "{{value}}%",
+      "layers": "Слои",
+      "editText": "Редактировать текст стикера",
+      "editNamed": "Редактировать стикер «{{text}}»",
+      "palette": {
+        "yellow": "Жёлтый",
+        "pink": "Розовый",
+        "green": "Зелёный",
+        "blue": "Синий",
+        "peach": "Персиковый",
+        "paleYellow": "Светло-жёлтый",
+        "graphite": "Графитовый",
+        "red": "Красный",
+        "orange": "Оранжевый",
+        "ink": "Тёмно-коричневый"
+      },
+      "align": {
+        "left": "Слева",
+        "center": "Центр",
+        "right": "Справа",
+        "top": "Сверху",
+        "middle": "Центр",
+        "bottom": "Снизу"
+      },
+      "layer": {
+        "back": "На задний план",
+        "backward": "Назад",
+        "forward": "Вперёд",
+        "front": "На передний план"
+      }
     },
     "colors": {
       "yellow": "Жёлтый",
