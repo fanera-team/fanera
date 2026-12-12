@@ -36,24 +36,25 @@ const lineOf = (text, index) => text.slice(0, index).split('\n').length;
   const tasks = new Map(); // id -> { deps, line }
   read(file).split('\n').forEach((row, i) => {
     const cells = row.split('|').map((c) => c.trim());
-    const id = cells[1]?.match(/^(T\d+-\d+)/)?.[1];
+    const id = cells[1]?.match(/^(T\d+-\d+[a-z]?)/)?.[1];
     if (!id || cells.length < 7) return;
     // повтор id молча заменил бы первую строку и спрятал её ошибки
     if (tasks.has(id)) return fail(file, `строки ${tasks.get(id).line} и ${i + 1}: задача ${id} описана дважды`);
-    tasks.set(id, { depsCell: cells[5], line: i + 1 });
+    tasks.set(id, { depsCell: cells[6], line: i + 1 });
   });
   // { id, inRange }: inRange — номер получен разворачиванием диапазона «T2-01…T2-18»
   const expand = (cell, line) => {
     const out = [];
-    for (const m of cell.matchAll(/(T\d+)-(\d+)(?:\s*(?:…|\.\.\.)\s*(T\d+)-(\d+))?/g)) {
-      const [, prefix, from, prefix2, to] = m;
+    for (const m of cell.matchAll(/(T\d+)-(\d+)([a-z]?)(?:\s*(?:…|\.\.\.)\s*(T\d+)-(\d+)([a-z]?))?/g)) {
+      const [, prefix, from, fromSuffix, prefix2, to, toSuffix] = m;
       if (to !== undefined && (prefix2 !== prefix || Number(to) < Number(from))) {
         fail(file, `строка ${line}: диапазон ${m[0]} — разные этапы или обратный порядок`);
         continue;
       }
       const end = to ?? from;
       for (let n = Number(from); n <= Number(end); n++) {
-        const id = `${prefix}-${String(n).padStart(from.length, '0')}`;
+        const suffix = n === Number(from) ? fromSuffix : n === Number(end) ? toSuffix : '';
+        const id = `${prefix}-${String(n).padStart(from.length, '0')}${suffix}`;
         // концы диапазона проверяем как обычные ссылки, внутренние номера — нет
         out.push({ id, inRange: to !== undefined && n !== Number(from) && n !== Number(end) });
       }
