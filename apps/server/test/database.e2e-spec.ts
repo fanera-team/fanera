@@ -10,7 +10,7 @@ import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
 import { isUniqueViolation } from '../src/infra/prisma/is-unique-violation.js';
 
-// Настоящий Postgres (тестовая база, см. test-database-url.ts).
+// Настоящий Postgres: контейнер testcontainers, миграции — test/global-setup.ts.
 // Redis подменяем: он к этой проверке не относится.
 const redis = { ping: vi.fn<() => Promise<void>>() };
 const EMAIL_DOMAIN = '@e2e.test';
