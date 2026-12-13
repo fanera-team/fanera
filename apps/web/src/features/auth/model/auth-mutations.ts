@@ -24,7 +24,6 @@ function useCredentialsMutation<Body>(mutationFn: (body: Body) => Promise<UserPu
       }
     },
     gcTime: 0,
-    networkMode: 'always',
   })
 
   return {
@@ -62,6 +61,5 @@ export function useLogoutMutation() {
       toast.error(t('SIGN_OUT_FAILED'))
     },
     onSuccess: () => queryClient.setQueryData(authQueryKey, null),
-    networkMode: 'always',
   })
 }

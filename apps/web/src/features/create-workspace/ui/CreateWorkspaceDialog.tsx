@@ -23,20 +23,16 @@ import {
   Input,
 } from '@/shared/components/ui'
 import { useCreateWorkspace } from '../model/use-create-workspace'
+import { workspaceValidationMessages } from '../model/workspace-messages'
 
 export function CreateWorkspaceDialog({ userId }: { userId: string }) {
-  const { t } = useTranslation(['ui', 'common', 'errors', 'validation'])
+  const { t } = useTranslation(['ui', 'common', 'errors'])
+  const { t: tValidation } = useTranslation('validation')
   const [open, setOpen] = useState(false)
   const form = useForm<CreateWorkspaceBody>({
     defaultValues: { name: '' },
     resolver: zodResolver(createWorkspaceBodySchema, {
-      error: (issue) => {
-        if (issue.code === 'too_small') return t('validation:required')
-        if (issue.code === 'too_big') {
-          return t('validation:maxLength', { length: String(issue.maximum) })
-        }
-        return t('validation:invalidValue')
-      },
+      error: workspaceValidationMessages(tValidation),
     }),
   })
   const create = useCreateWorkspace(userId, () => {
@@ -49,23 +45,15 @@ export function CreateWorkspaceDialog({ userId }: { userId: string }) {
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
-          if (create.isSubmitting()) return
+          if (create.isPending) return
           create.resetError()
         }
         setOpen(nextOpen)
       }}
     >
-      <DialogTrigger
-        render={
-          <Button
-            type="button"
-            className="max-sm:size-10 max-sm:px-0"
-            aria-label={t('navigation.createSpace')}
-          />
-        }
-      >
+      <DialogTrigger render={<Button type="button" />}>
         <Icon name="plus" />
-        <span className="sm:inline hidden">{t('navigation.createSpace')}</span>
+        {t('navigation.createSpace')}
       </DialogTrigger>
       <DialogContent autoHeight showCloseButton={!create.isPending}>
         <DialogHeader>

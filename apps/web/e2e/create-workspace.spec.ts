@@ -56,7 +56,10 @@ test('после потери ответа повторяет тот же зап
 
   await page.goto('/workspaces')
   await expect(page.getByRole('heading', { name: 'No workspaces yet' })).toBeVisible()
-  const trigger = page.getByRole('banner').getByRole('button', { name: 'Create space' })
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Create space' })).toHaveCount(
+    0,
+  )
+  const trigger = page.getByRole('main').getByRole('button', { name: 'Create space' })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: 'Create space' })
   const name = dialog.getByRole('textbox', { name: 'Workspace name' })

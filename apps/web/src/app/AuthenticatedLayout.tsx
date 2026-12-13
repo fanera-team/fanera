@@ -8,7 +8,6 @@ interface AuthenticatedLayoutProps {
   user: HeaderUser
   onHome: () => void
   onSignOut?: () => void
-  headerActions?: ReactNode
   children: ReactNode
 }
 
@@ -16,7 +15,6 @@ export function AuthenticatedLayout({
   user,
   onHome,
   onSignOut,
-  headerActions,
   children,
 }: AuthenticatedLayoutProps) {
   const { t } = useTranslation('ui')
@@ -48,7 +46,6 @@ export function AuthenticatedLayout({
           onOpenSidebar={() => setSidebarOpen(true)}
           user={user}
           onSignOut={onSignOut}
-          actions={headerActions}
         />
         <main className="min-w-0 flex-1">{children}</main>
       </div>
