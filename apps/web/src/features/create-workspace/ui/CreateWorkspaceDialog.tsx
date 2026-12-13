@@ -48,7 +48,11 @@ export function CreateWorkspaceDialog({ userId }: { userId: string }) {
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (nextOpen || !create.isSubmitting()) setOpen(nextOpen)
+        if (!nextOpen) {
+          if (create.isSubmitting()) return
+          create.resetError()
+        }
+        setOpen(nextOpen)
       }}
     >
       <DialogTrigger
@@ -77,7 +81,15 @@ export function CreateWorkspaceDialog({ userId }: { userId: string }) {
                 <FormItem>
                   <FormLabel>{t('workspaces.create.name')}</FormLabel>
                   <FormControl>
-                    <Input {...field} required readOnly={create.isPending} />
+                    <Input
+                      {...field}
+                      required
+                      readOnly={create.isPending}
+                      onChange={(event) => {
+                        field.onChange(event)
+                        create.resetError()
+                      }}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

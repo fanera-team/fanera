@@ -16,9 +16,12 @@ export function useCreateWorkspace(userId: string, onCreated: () => void) {
     mutationFn: ({ body, key }: WorkspaceAttempt) => createWorkspace(body, key),
     retry: false,
     networkMode: 'always',
-    onSuccess: () => {
+    onSuccess: async () => {
       attempt.current = null
-      void queryClient.invalidateQueries({ queryKey: workspaceKeys.list(userId), exact: true })
+      const listFilter = { queryKey: workspaceKeys.list(userId), exact: true }
+      // An initial list fetch can still be in flight when creation succeeds.
+      await queryClient.cancelQueries(listFilter)
+      void queryClient.invalidateQueries(listFilter)
       onCreated()
     },
     onSettled: () => {
@@ -38,10 +41,15 @@ export function useCreateWorkspace(userId: string, onCreated: () => void) {
     mutation.mutate(attempt.current)
   }
 
+  function resetError() {
+    if (mutation.error && !inFlight.current) mutation.reset()
+  }
+
   return {
     error: mutation.error,
     isPending: mutation.isPending,
     isSubmitting: () => inFlight.current,
+    resetError,
     submit,
   }
 }

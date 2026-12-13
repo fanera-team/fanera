@@ -1,8 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { workspaceKeys } from '@/entities/workspace'
+import { workspaceKeys, workspaceListOptions } from '@/entities/workspace'
 import { useCreateWorkspace } from './use-create-workspace'
 
 const userId = '3f2c7b5e-4a1d-4f89-8d21-7c8f10a2b345'
@@ -21,7 +21,7 @@ function renderCreation() {
   )
   const { result } = renderHook(() => useCreateWorkspace(userId, onCreated), { wrapper })
 
-  return { result, onCreated, queryClient }
+  return { result, onCreated, queryClient, wrapper }
 }
 
 afterEach(() => {
@@ -52,6 +52,32 @@ it('отправляет один POST при двух отправках под
   )
   expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false)
+})
+
+it('после создания перезапускает начальную загрузку и игнорирует устаревший ответ', async () => {
+  let finishInitialGet!: (response: Response) => void
+  const initialGet = new Promise<Response>((resolve) => {
+    finishInitialGet = resolve
+  })
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockReturnValueOnce(initialGet)
+    .mockResolvedValueOnce(Response.json(workspace, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ items: [workspace] }))
+  vi.stubGlobal('fetch', fetchMock)
+  const { result, wrapper } = renderCreation()
+  const { result: list } = renderHook(() => useQuery(workspaceListOptions(userId)), { wrapper })
+
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+  expect(list.current.data).toBeUndefined()
+  act(() => result.current.submit({ name: workspace.name }))
+
+  await waitFor(() => expect(list.current.data).toEqual({ items: [workspace] }))
+  expect(fetchMock.mock.calls.map(([, request]) => request?.method)).toEqual(['GET', 'POST', 'GET'])
+  expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+
+  await act(async () => finishInitialGet(Response.json({ items: [] })))
+  expect(list.current.data).toEqual({ items: [workspace] })
 })
 
 it('назначает новый ключ после изменения названия и сохраняет его при повторе', async () => {
