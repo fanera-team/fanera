@@ -29,11 +29,11 @@ describe('Sidebar', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('не показывает закрытую панель и блокирует действия без обработчиков', () => {
+  it('не показывает кнопку создания и скрывает закрытую панель', () => {
     const props = { onClose: vi.fn(), onPinnedChange: vi.fn() }
     const { rerender } = render(<Sidebar open pinned {...props} />)
     expect(screen.getByRole('button', { name: 'Home' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Create space' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Create space' })).not.toBeInTheDocument()
     rerender(<Sidebar open={false} pinned {...props} />)
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   })

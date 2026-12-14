@@ -63,7 +63,7 @@ export function Header({
         <Logo size={24} kind="lockup" />
       </div>
 
-      <div className="gap-3 flex items-center">
+      <div className="gap-2 sm:gap-3 flex items-center">
         <ThemeToggle />
         <DropdownMenu>
           <DropdownMenuTrigger
