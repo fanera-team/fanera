@@ -25,7 +25,6 @@ export function Sidebar({
   onClose,
   onPinnedChange,
   onHome,
-  onCreateSpace,
   spaces = [],
   onSelectSpace,
   className,
@@ -81,15 +80,6 @@ export function Sidebar({
           <span className="text-sm font-semibold text-muted-foreground">
             {t('navigation.spaces')}
           </span>
-          <Button
-            variant="primary"
-            size="icon-m"
-            aria-label={t('navigation.createSpace')}
-            disabled={!onCreateSpace}
-            onClick={onCreateSpace}
-          >
-            <Icon name="plus" />
-          </Button>
         </div>
         {spaces.length > 0 && (
           <ul className="gap-1 flex flex-col">

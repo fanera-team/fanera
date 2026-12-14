@@ -16,22 +16,9 @@ jobs:
   server:
     name: Server checks
     runs-on: ubuntu-latest
-    # Postgres для e2e: тесты накатывают миграции на базу fanera_test.
     # Redis нужен для проверки настоящего счётчика лимита входа.
+    # Postgres для e2e поднимает testcontainers (см. apps/server/README.md).
     services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: fanera
-          POSTGRES_PASSWORD: fanera
-          POSTGRES_DB: fanera
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U fanera -d fanera"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
       redis:
         image: redis:8-alpine
         ports:

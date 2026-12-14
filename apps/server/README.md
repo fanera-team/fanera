@@ -25,17 +25,38 @@ pnpm dev:server
 
 Сервер стартует и без Postgres/Redis (в лог пишет предупреждение), но `/health` тогда отвечает `503` и показывает, что недоступно.
 
-Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно и используют базу `fanera_test`). На чистом Docker e2e запускаются так:
-
-```bash
-docker compose up -d --wait postgres redis
-pnpm --filter server test:e2e
-```
-
-Миграции e2e применяют сами. `prisma migrate deploy` может создать отсутствующую базу при наличии прав; иначе базу из `TEST_DATABASE_URL` нужно подготовить заранее.
+Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test` (unit), `pnpm test:e2e` (e2e запускаются отдельно).
 
 За одним nginx установи `TRUST_PROXY_HOPS=1`, чтобы лимит входа использовал адрес клиента из `X-Forwarded-For`. Локально оставь `0`.
 Отладка: `pnpm start:debug`, затем в VS Code — «Attach to Node Process».
+
+### E2E и testcontainers
+
+E2E не требуют Postgres из `docker compose`: [testcontainers](https://node.testcontainers.org/) сам поднимает `postgres:18-alpine`, накатывает миграции и удаляет контейнер после прогона. Нужен только запущенный Docker (Docker Desktop, OrbStack или Docker Engine) и Node.js 22.22+.
+
+```bash
+pnpm --filter server test:e2e
+```
+
+Что происходит:
+
+1. `test/global-setup.ts` стартует контейнер с базой `fanera_test`; порт выбирается случайно, поэтому локальный Postgres на 5432 не мешает.
+2. `prisma migrate deploy` накатывает в контейнер те же миграции, что поедут в прод.
+3. `test/setup-e2e.ts` выставляет `DATABASE_URL` из контейнера; тесты подключаются к нему.
+4. После прогона контейнер останавливается и удаляется, данные не сохраняются.
+
+`apps/server/.env` для e2e не нужен: обязательные переменные задают `vitest.config.e2e.ts` и контейнер. `TEST_DATABASE_URL` больше не используется.
+
+E2E-тест счётчика лимита входа (`test/redis-counter.e2e-spec.ts`) ходит в настоящий Redis. В CI для него поднят service `redis`; локально для полного прогона подними Redis:
+
+```bash
+docker compose up -d --wait redis
+pnpm --filter server test:e2e
+```
+
+Без Redis этот один тест упадёт, остальные e2e пройдут. `pnpm test` — unit-тесты, контейнер не поднимает.
+
+Если Docker не запущен, e2e упадут с ошибкой подключения к Docker. На Windows проверь, что Docker Desktop запущен; при `permission denied ... npipe` перезапусти Docker Desktop. Первый прогон дольше: скачиваются образы Postgres и testcontainers. Посмотреть оставшиеся контейнеры можно командой `docker ps --filter label=org.testcontainers=true`.
 
 ### Три роли
 
@@ -115,7 +136,7 @@ ORM — Prisma 7, почему — в [ADR 0001](../../docs/adr/0001-orm.md). Т
 - к БД обращаемся только из сервисов и репозиториев через `PrismaService`, не из контроллеров;
 - сырой SQL (`$queryRaw`) — только с параметрами через шаблонную строку, никогда не склеивать строки (SQL-инъекция).
 
-e2e-тесты работают с отдельной базой `fanera_test` и сами накатывают на неё миграции (`test/global-setup.ts`).
+e2e-тесты поднимают отдельный Postgres в контейнере через testcontainers, создают в нём базу `fanera_test` и сами накатывают миграции (`test/global-setup.ts`).
 
 ## Как добавлять код
 
