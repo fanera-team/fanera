@@ -64,7 +64,13 @@
     "emptyDescription": "Create your first workspace to start working with boards",
     "errorTitle": "Could not load workspaces",
     "errorDescription": "Check your connection and try again",
-    "retry": "Retry"
+    "retry": "Retry",
+    "create": {
+      "description": "Workspace names must be 1 to 100 characters long.",
+      "name": "Workspace name",
+      "submit": "Create",
+      "error": "Could not create the workspace. Try again."
+    }
   },
   "notFound": {
     "title": "Page not found"
