@@ -113,17 +113,59 @@ test('каталог досок открывается по прямой ссы�
   await expect(sidebar.getByRole('button', { name: 'Pin sidebar', exact: true })).toBeVisible()
 })
 
-test('доска открывается на весь экран без раскладки каталога', async ({ page }) => {
-  const viewport = { width: 1440, height: 900 }
-  await page.setViewportSize(viewport)
-  await page.goto('/b/00d771f2-4c28-4d24-8b05-299eb7ab6001')
+test('доска использует общую навигацию и занимает свободную область окна', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/w/${workspaceId}`)
 
-  const board = page.getByRole('main')
-  await expect(board.getByRole('heading', { name: 'Board', exact: true })).toBeVisible()
-  expect(await board.boundingBox()).toMatchObject(viewport)
-  await expect(page.getByRole('banner')).toHaveCount(0)
-  await expect(page.getByRole('complementary')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Open sidebar' })).toHaveCount(0)
+  const sidebar = page.getByRole('complementary', { name: 'Navigation' })
+  const header = page.getByRole('banner')
+  const openBoard = page.getByRole('button', { name: 'Open board' })
+  const closeSidebar = sidebar.getByRole('button', { name: 'Close sidebar' })
+  await closeSidebar.click()
+  await openBoard.click()
+
+  await expect(page).toHaveURL('/b/demo')
+  await expect(page.getByRole('main')).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible()
+  await expect(header).toBeVisible()
+  await expect(sidebar).toBeHidden()
+
+  const canvas = page.getByRole('main').locator('canvas')
+  const { height: headerHeight } = (await header.boundingBox())!
+  const fullWidth = { x: 0, y: headerHeight, width: 1440, height: 900 - headerHeight }
+  await expect.poll(() => canvas.boundingBox()).toEqual(fullWidth)
+
+  await page.getByRole('button', { name: 'Open sidebar' }).click()
+  const { width: sidebarWidth } = (await sidebar.boundingBox())!
+  const pinned = { ...fullWidth, x: sidebarWidth, width: fullWidth.width - sidebarWidth }
+  await expect.poll(() => canvas.boundingBox()).toEqual(pinned)
+  await closeSidebar.click()
+  await expect.poll(() => canvas.boundingBox()).toEqual(fullWidth)
+  await page.getByRole('button', { name: 'Open sidebar' }).click()
+
+  await page.setViewportSize({ width: 1024, height: 700 })
+  await expect
+    .poll(() => canvas.boundingBox())
+    .toEqual({
+      ...pinned,
+      width: 1024 - sidebarWidth,
+      height: 700 - headerHeight,
+    })
+
+  await sidebar.getByRole('button', { name: 'Unpin sidebar' }).click()
+  await expect
+    .poll(() => canvas.boundingBox())
+    .toEqual({
+      ...fullWidth,
+      width: 1024,
+      height: 700 - headerHeight,
+    })
+
+  await page.goBack()
+  await expect(page).toHaveURL(`/w/${workspaceId}`)
+  await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
+  await expect(page).toHaveURL('/workspaces')
+  await expect(sidebar.getByRole('button', { name: 'Pin sidebar', exact: true })).toBeVisible()
 })
 
 test('неизвестный адрес открывает страницу 404 и остаётся в адресной строке', async ({ page }) => {

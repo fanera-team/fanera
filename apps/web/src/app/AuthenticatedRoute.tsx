@@ -1,5 +1,6 @@
 import { Outlet, useNavigate, useOutletContext } from 'react-router'
 import { useLogoutMutation, type AuthOutletContext } from '@/features/auth'
+import { BoardSession } from '@/entities/element'
 import { routes } from '@/shared/config/routes'
 import { AuthenticatedLayout } from './AuthenticatedLayout'
 
@@ -14,7 +15,9 @@ export function AuthenticatedRoute() {
       onHome={() => void navigate(routes.workspaces)}
       onSignOut={logout.isPending ? undefined : () => logout.mutate(undefined)}
     >
-      <Outlet />
+      <BoardSession key={user.id}>
+        <Outlet />
+      </BoardSession>
     </AuthenticatedLayout>
   )
 }

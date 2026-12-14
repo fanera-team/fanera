@@ -1,6 +1,6 @@
 import { cameraController, screenToWorld } from '@/entities/canvas'
 import {
-  STICKY_COLOR_PALETTE,
+  SHAPE_COLOR_PALETTE,
   createShapeElement,
   nextZKey,
   useElementsStore,
@@ -15,7 +15,8 @@ interface UseCreateShapeParams {
 }
 
 export function useCreateShape({ activeTool, color }: UseCreateShapeParams) {
-  const addElement = useElementsStore((state) => state.addElement)
+  const store = useElementsStore()
+  const { addElement } = store.getState()
 
   let handleCanvasClick: ((screenPoint: Vector2d) => void) | null = null
 
@@ -26,11 +27,11 @@ export function useCreateShape({ activeTool, color }: UseCreateShapeParams) {
       createShapeElement({
         x: worldPoint.x,
         y: worldPoint.y,
-        z: nextZKey(useElementsStore.getState().elements),
+        z: nextZKey(store.getState().elements),
         // ВРЕМЕННО: элементы живут в Zustand-сторе, а по frontend.md §1 содержимое доски
         // должно лежать в Y.Doc. Запись переедет вместе с интеграцией Yjs (T2-14).
         createdBy: getCurrentUserId() ?? ANONYMOUS_USER_ID,
-        fill: STICKY_COLOR_PALETTE[color],
+        fill: SHAPE_COLOR_PALETTE[color],
       }),
     )
   }
