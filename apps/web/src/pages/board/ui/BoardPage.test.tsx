@@ -1,3 +1,4 @@
+import { MemoryRouter, Routes, Route } from 'react-router'
 import { render, screen } from '@testing-library/react'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { i18n } from '@/shared/lib/i18n'
@@ -31,7 +32,13 @@ beforeAll(async () => {
 
 describe('BoardPage', () => {
   test('показывает доску без кнопки нагрузочного сценария', () => {
-    render(<BoardPage />)
+    render(
+      <MemoryRouter initialEntries={['/b/demo']}>
+        <Routes>
+          <Route path="/b/:boardId" element={<BoardPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
     expect(screen.getByTestId('stage')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /5000/ })).not.toBeInTheDocument()
   })

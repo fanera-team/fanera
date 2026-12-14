@@ -5,8 +5,13 @@ import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { ReactNode } from 'react'
 import { useCanvasStore } from '@/entities/canvas'
-import { createStickyElement, useElementsStore } from '@/entities/element'
+import { createStickyElement, createElementsStore, ElementsContext } from '@/entities/element'
 import { BoardCanvas } from './BoardCanvas'
+
+let store: ReturnType<typeof createElementsStore>
+function wrapper({ children }: { children: React.ReactNode }) {
+  return <ElementsContext value={store}>{children}</ElementsContext>
+}
 
 interface StageProps {
   width?: number
@@ -120,11 +125,13 @@ const upperElement: ShapeElement = {
 describe('BoardCanvas', () => {
   beforeEach(() => {
     useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 } })
-    useElementsStore.setState({ elements: [] })
+    store = createElementsStore()
   })
 
   test('does not render the stage without a size', () => {
-    const { container, rerender } = render(<BoardCanvas width={0} height={0} onClick={null} />)
+    const { container, rerender } = render(<BoardCanvas width={0} height={0} onClick={null} />, {
+      wrapper,
+    })
     expect(container).toBeEmptyDOMElement()
 
     rerender(<BoardCanvas width={undefined} height={undefined} onClick={null} />)
@@ -132,7 +139,7 @@ describe('BoardCanvas', () => {
   })
 
   test('renders the stage and the layer with the given size', () => {
-    render(<BoardCanvas width={800} height={600} onClick={null} />)
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
 
     const stage = screen.getByTestId('stage')
     expect(stage).toHaveAttribute('data-width', '800')
@@ -142,8 +149,8 @@ describe('BoardCanvas', () => {
   })
 
   test('renders the elements of the board', () => {
-    useElementsStore.setState({ elements: [element] })
-    render(<BoardCanvas width={800} height={600} onClick={null} />)
+    store.setState({ elements: [element] })
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
 
     const rect = screen.getByTestId('rect')
     expect(rect).toHaveAttribute('data-x', '10')
@@ -152,8 +159,8 @@ describe('BoardCanvas', () => {
   })
 
   test('renders the elements in the order of their z keys', () => {
-    useElementsStore.setState({ elements: [upperElement, element] })
-    render(<BoardCanvas width={800} height={600} onClick={null} />)
+    store.setState({ elements: [upperElement, element] })
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
 
     const rects = screen.getAllByTestId('rect')
     expect(rects).toHaveLength(2)
@@ -164,7 +171,7 @@ describe('BoardCanvas', () => {
   test('reports the pointer position on a left mouse button click', async () => {
     const user = userEvent.setup()
     const onClick = vi.fn()
-    render(<BoardCanvas width={800} height={600} onClick={onClick} />)
+    render(<BoardCanvas width={800} height={600} onClick={onClick} />, { wrapper })
 
     const stage = screen.getByTestId('stage')
     stage.setAttribute('data-pointer', '120,240')
@@ -175,7 +182,7 @@ describe('BoardCanvas', () => {
 
   test('ignores clicks of the other mouse buttons', () => {
     const onClick = vi.fn()
-    render(<BoardCanvas width={800} height={600} onClick={onClick} />)
+    render(<BoardCanvas width={800} height={600} onClick={onClick} />, { wrapper })
 
     fireEvent.click(screen.getByTestId('stage'), { button: 2 })
 
@@ -184,7 +191,7 @@ describe('BoardCanvas', () => {
 
   test('does not fail when the click handler is not given', async () => {
     const user = userEvent.setup()
-    render(<BoardCanvas width={800} height={600} onClick={null} />)
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
 
     await user.click(screen.getByTestId('stage'))
   })
@@ -199,8 +206,8 @@ describe('BoardCanvas', () => {
       z: '1',
       createdBy: element.createdBy,
     })
-    useElementsStore.getState().addElement(sticky)
-    render(<BoardCanvas width={800} height={600} activeTool="sticky" onClick={null} />)
+    store.getState().addElement(sticky)
+    render(<BoardCanvas width={800} height={600} activeTool="sticky" onClick={null} />, { wrapper })
 
     await user.tab()
     await user.keyboard('{Enter}')
@@ -209,7 +216,7 @@ describe('BoardCanvas', () => {
     await user.type(editor, 'Draft')
 
     const writes = vi.fn()
-    const unsubscribe = useElementsStore.subscribe(writes)
+    const unsubscribe = store.subscribe(writes)
     try {
       // Capture and blur can run before React removes the textarea.
       act(() => {
@@ -217,7 +224,7 @@ describe('BoardCanvas', () => {
         fireEvent.blur(editor)
       })
       expect(writes).toHaveBeenCalledTimes(1)
-      expect(useElementsStore.getState().elements).toMatchObject([{ id: sticky.id, text: 'Draft' }])
+      expect(store.getState().elements).toMatchObject([{ id: sticky.id, text: 'Draft' }])
     } finally {
       unsubscribe()
     }

@@ -2,16 +2,21 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { ElementEnum } from '@fanera/contracts'
-import { createStickyElement, useElementsStore } from '@/entities/element'
+import { createStickyElement, createElementsStore, ElementsContext } from '@/entities/element'
 import { i18n } from '@/shared/lib/i18n'
 import { StickyProperties } from './StickyProperties'
+
+let store: ReturnType<typeof createElementsStore>
+function wrapper({ children }: { children: React.ReactNode }) {
+  return <ElementsContext value={store}>{children}</ElementsContext>
+}
 
 beforeAll(async () => {
   await i18n.changeLanguage('ru')
 })
 
 beforeEach(() => {
-  useElementsStore.setState({ elements: [] })
+  store = createElementsStore()
 })
 
 describe('StickyProperties', () => {
@@ -26,10 +31,11 @@ describe('StickyProperties', () => {
       createdBy: '11111111-1111-4111-8111-111111111111',
     })
     const second = createStickyElement({ ...first, z: '2' })
-    useElementsStore.getState().addElements([first, second])
+    store.getState().addElements([first, second])
 
     const { rerender } = render(
       <StickyProperties sticky={first} layerIndex={0} lastLayerIndex={1} />,
+      { wrapper },
     )
 
     expect(screen.getByRole('button', { name: 'Назад' })).toBeDisabled()
@@ -47,7 +53,7 @@ describe('StickyProperties', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Вперёд' }))
 
-    const updated = useElementsStore.getState().elements.find((element) => element.id === first.id)
+    const updated = store.getState().elements.find((element) => element.id === first.id)
     expect(updated).toMatchObject({
       style: { fontSize: 20, textAlign: 'left' },
       verticalAlign: 'top',

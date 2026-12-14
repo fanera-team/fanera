@@ -62,9 +62,9 @@ interface StickyPropertiesProps {
 
 export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyPropertiesProps) {
   const { t } = useTranslation('ui')
+  const store = useElementsStore()
   const opacityId = useId()
-  const updateSticky = useElementsStore((state) => state.updateSticky)
-  const moveSticky = useElementsStore((state) => state.moveSticky)
+  const { updateSticky, moveSticky } = store.getState()
   const style = getStickyStyle(sticky.style)
   const opacity = Math.round((sticky.opacity ?? 1) * 100)
 
@@ -107,7 +107,7 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
                 aria-pressed={style.fontSize === fontSize}
                 onClick={() => updateSticky(sticky.id, { style: { fontSize } })}
               >
-                {label}
+                {t('board.sticky.fontSizes.' + label)}
               </Button>
             ))}
           </div>

@@ -39,6 +39,7 @@ interface Gesture {
 }
 
 export function useStickyTransform() {
+  const store = useElementsStore()
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<{ id: string; bounds: Bounds } | null>(null)
   const [operation, setOperation] = useState<Operation | null>(null)
@@ -66,7 +67,7 @@ export function useStickyTransform() {
       const current = gesture.current
       if (!current || event.pointerId !== current.pointerId || event.button !== 0) return
       if (current.dragged) {
-        useElementsStore.getState().updateSticky(current.sticky.id, current.getBounds(event))
+        store.getState().updateSticky(current.sticky.id, current.getBounds(event))
       }
       cancel()
     }
@@ -77,7 +78,7 @@ export function useStickyTransform() {
       window.removeEventListener('pointermove', update)
       window.removeEventListener('pointerup', finish)
     }
-  }, [cancel])
+  }, [cancel, store])
 
   const start = useCallback(
     (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from 'zustand'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Stage, Layer, Rect } from 'react-konva'
@@ -57,6 +58,7 @@ function isStickyOverlayControl(target: EventTarget | null) {
 
 export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasProps) {
   const { t, i18n } = useTranslation('ui')
+  const store = useElementsStore()
   const layerRef = useRef<LayerType>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<HTMLTextAreaElement>(null)
@@ -68,7 +70,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
   const [hoveringSticky, setHoveringSticky] = useState(false)
   const [background, setBackground] = useState<string>(STICKY_BACKGROUNDS.yellow)
   const gridVisible = useCanvasStore((state) => state.gridVisible)
-  const elements = useElementsStore((state) => state.elements)
+  const elements = useStore(store, (state) => state.elements)
   const orderedElements = useMemo(() => [...elements].sort(compareByZ), [elements])
   const selectedIndex =
     selectedId === null ? -1 : orderedElements.findIndex((element) => element.id === selectedId)
@@ -123,25 +125,28 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
     if (stageContent && layer) updateOverlay({ ...layer.position(), scale: layer.scaleX() })
   }, [camera, stageContent, width, height, updateOverlay])
 
-  const finishEdit = useCallback((save: boolean, restoreFocus = false) => {
-    const session = sessionRef.current
-    if (!session) return
-    sessionRef.current = null
-    const editor = editorRef.current
-    const previousText = session.sticky.text ?? ''
-    if (
-      save &&
-      editor?.dataset.stickyEditor === session.sticky.id &&
-      editor.value !== previousText
-    ) {
-      useElementsStore.getState().updateSticky(session.sticky.id, { text: editor.value })
-    }
-    setEditingId(null)
-    if (restoreFocus && session.trigger) {
-      // The button is back in tab order after the edit has been closed.
-      requestAnimationFrame(() => session.trigger?.focus({ preventScroll: true }))
-    }
-  }, [])
+  const finishEdit = useCallback(
+    (save: boolean, restoreFocus = false) => {
+      const session = sessionRef.current
+      if (!session) return
+      sessionRef.current = null
+      const editor = editorRef.current
+      const previousText = session.sticky.text ?? ''
+      if (
+        save &&
+        editor?.dataset.stickyEditor === session.sticky.id &&
+        editor.value !== previousText
+      ) {
+        store.getState().updateSticky(session.sticky.id, { text: editor.value })
+      }
+      setEditingId(null)
+      if (restoreFocus && session.trigger) {
+        // The button is back in tab order after the edit has been closed.
+        requestAnimationFrame(() => session.trigger?.focus({ preventScroll: true }))
+      }
+    },
+    [store],
+  )
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -185,7 +190,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
     stageContent,
     getCamera: getRenderedCamera,
     onPlace: (bounds) => {
-      const { elements, addElement } = useElementsStore.getState()
+      const { elements, addElement } = store.getState()
       const sticky = createStickyElement({
         ...bounds,
         z: nextZKey(elements),
@@ -237,7 +242,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       return
     const id = stickyIdAt(event)
     if (!id) return
-    const sticky = useElementsStore.getState().elements.find((element) => element.id === id)
+    const sticky = store.getState().elements.find((element) => element.id === id)
     if (sticky?.type === ElementEnum.STICKY) startEdit(sticky)
   }
 

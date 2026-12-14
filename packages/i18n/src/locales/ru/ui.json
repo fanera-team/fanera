@@ -95,6 +95,7 @@
       "background": "Фон",
       "fontFamily": "Семейство шрифтов",
       "fontSize": "Размер шрифта",
+      "fontSizes": { "S": "S", "M": "M", "L": "L", "XL": "XL" },
       "alignment": "Выравнивание текста",
       "horizontalAlign": "Выравнивание по горизонтали",
       "verticalAlign": "Выравнивание по вертикали",

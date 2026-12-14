@@ -95,6 +95,7 @@
       "background": "Background",
       "fontFamily": "Font family",
       "fontSize": "Font size",
+      "fontSizes": { "S": "S", "M": "M", "L": "L", "XL": "XL" },
       "alignment": "Text alignment",
       "horizontalAlign": "Horizontal alignment",
       "verticalAlign": "Vertical alignment",

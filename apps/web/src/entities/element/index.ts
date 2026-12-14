@@ -1,6 +1,6 @@
 export { ElementEnum, ShapeEnum } from '@fanera/contracts'
 export type { Element, ShapeElement } from '@fanera/contracts'
-export { STICKY_COLOR_PALETTE } from './config/elementDefaults'
+export { SHAPE_COLOR_PALETTE } from './config/elementDefaults'
 export {
   STICKY_BACKGROUNDS,
   STICKY_CORNER_RADIUS,
@@ -19,5 +19,6 @@ export { generateKeyBetween, getMaxZ, nextKey, nextZKey, nextZKeyFrom } from './
 export { compareByZ, getLayerDestination } from './lib/z-order'
 export type { LayerMove } from './lib/z-order'
 export type { BoardSticky, StickyPatch, StickyVerticalAlign } from './model/board-element'
-export { useElementsStore } from './model/elementsStore'
+export { BoardSession, BoardElements } from './model/BoardElements'
 export { ElementRenderer } from './ui/ElementRenderer/ElementRenderer'
+export { createElementsStore, useElementsStore, ElementsContext } from './model/elementsStore'

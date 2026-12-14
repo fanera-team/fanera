@@ -2,7 +2,7 @@ import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import {
   DEFAULT_SHAPE_SIZE,
   DEFAULT_SHAPE_STYLE,
-  STICKY_COLOR_PALETTE,
+  SHAPE_COLOR_PALETTE,
 } from '../config/elementDefaults'
 import { nextZKeyFrom } from './z-order'
 import { DEFAULT_STICKY_STYLE } from '../config/sticky'
@@ -99,7 +99,7 @@ export function createShapeBatch({
   columns = 100,
   spacing = 30,
 }: CreateShapeBatchParams): ShapeElement[] {
-  const palette = Object.values(STICKY_COLOR_PALETTE)
+  const palette = Object.values(SHAPE_COLOR_PALETTE)
   const created: ShapeElement[] = []
   let z = startZ
 

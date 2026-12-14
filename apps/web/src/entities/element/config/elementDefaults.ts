@@ -5,15 +5,13 @@ export const DEFAULT_SHAPE_SIZE = {
   h: 50,
 } as const
 
-// Дефолты фигуры: значения совпадают с токенами sticky-* в CSS-теме
-// (--sticky-yellow и --sticky-ink).
 export const DEFAULT_SHAPE_STYLE = {
   fill: '#ffe99e',
   stroke: '#292522',
 } as const
 
-// Палитра стикеров: значения совпадают с токенами sticky-* в CSS-теме.
-export const STICKY_COLOR_PALETTE = {
+// Фигуры сохраняют исходные цвета независимо от палитры стикеров.
+export const SHAPE_COLOR_PALETTE = {
   yellow: '#ffe99e',
   pink: '#f8dde3',
   green: '#dfebdd',

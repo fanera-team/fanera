@@ -1,4 +1,5 @@
-import { create } from 'zustand'
+import { createContext, useContext } from 'react'
+import { createStore, type StateCreator } from 'zustand'
 import { ElementEnum } from '@fanera/contracts'
 import type { BoardElement, StickyPatch } from './board-element'
 import { compareByZ, getLayerDestination, nextZKeyFrom, type LayerMove } from '../lib/z-order'
@@ -11,7 +12,7 @@ interface ElementsState {
   moveSticky: (id: string, move: LayerMove) => void
 }
 
-export const useElementsStore = create<ElementsState>((set) => ({
+const initializeElements: StateCreator<ElementsState> = (set) => ({
   elements: [],
   addElement: (element) => set((state) => ({ elements: [...state.elements, element] })),
   addElements: (elements) => set((state) => ({ elements: [...state.elements, ...elements] })),
@@ -56,4 +57,13 @@ export const useElementsStore = create<ElementsState>((set) => ({
         ),
       }
     }),
-}))
+})
+
+export const createElementsStore = () => createStore(initializeElements)
+export const ElementsContext = createContext<ReturnType<typeof createElementsStore> | null>(null)
+
+export function useElementsStore() {
+  const store = useContext(ElementsContext)
+  if (!store) throw new Error('BoardElements provider is missing')
+  return store
+}

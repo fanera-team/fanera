@@ -2,9 +2,14 @@
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cameraController, useCanvasStore } from '@/entities/canvas'
-import { useElementsStore } from '@/entities/element'
+import { createElementsStore, ElementsContext } from '@/entities/element'
 import { i18n } from '@/shared/lib/i18n'
 import { Board } from './board'
+
+let store: ReturnType<typeof createElementsStore>
+function wrapper({ children }: { children: React.ReactNode }) {
+  return <ElementsContext value={store}>{children}</ElementsContext>
+}
 
 vi.mock('react-konva', async () => {
   const { forwardRef } = await import('react')
@@ -65,11 +70,11 @@ describe('Board', () => {
       target: { x: 0, y: 0, scale: 1 },
       gridVisible: true,
     })
-    useElementsStore.setState({ elements: [] })
+    store = createElementsStore()
   })
 
   test('показывает инструменты, палитру и масштаб', () => {
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     expect(screen.getByRole('toolbar', { name: 'Инструменты доски' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Масштаб доски' })).toBeInTheDocument()
@@ -78,7 +83,7 @@ describe('Board', () => {
 
   test('переключается с курсора на стикер и сохраняет недоступность текста', async () => {
     const user = userEvent.setup()
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     expect(screen.getByRole('button', { name: 'Выбор' })).toHaveAttribute('aria-pressed', 'true')
     const sticky = screen.getByRole('button', { name: 'Стикер' })
@@ -89,7 +94,7 @@ describe('Board', () => {
 
   test('увеличивает масштаб кнопкой', async () => {
     const user = userEvent.setup()
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     await user.click(screen.getByRole('button', { name: 'Увеличить масштаб' }))
 
@@ -102,7 +107,7 @@ describe('Board', () => {
       camera: { x: 0, y: 0, scale: 2 },
       target: { x: 0, y: 0, scale: 2 },
     })
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     await user.click(screen.getByRole('button', { name: 'Уменьшить масштаб' }))
 
@@ -115,7 +120,7 @@ describe('Board', () => {
       camera: { x: 0, y: 0, scale: 2 },
       target: { x: 0, y: 0, scale: 2 },
     })
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     await user.click(screen.getByRole('button', { name: 'Сбросить масштаб' }))
 
@@ -128,7 +133,7 @@ describe('Board', () => {
       camera: { x: 0, y: 0, scale: 0.1 },
       target: { x: 0, y: 0, scale: 0.1 },
     })
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     expect(screen.getByRole('button', { name: 'Уменьшить масштаб' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Увеличить масштаб' })).toBeEnabled()
@@ -144,7 +149,7 @@ describe('Board', () => {
       camera: { x: 0, y: 0, scale: 5 },
       target: { x: 0, y: 0, scale: 5 },
     })
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     expect(screen.getByRole('button', { name: 'Увеличить масштаб' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Уменьшить масштаб' })).toBeEnabled()
@@ -156,13 +161,13 @@ describe('Board', () => {
 
   test('открывает доску с курсором и не создаёт фигуру по клику или клавише R', async () => {
     const user = userEvent.setup()
-    render(<Board />)
+    render(<Board />, { wrapper })
 
     expect(screen.getByRole('button', { name: 'Выбор' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Фигура' })).toBeDisabled()
 
     await user.keyboard('r')
     await user.click(screen.getByTestId('stage'))
-    expect(useElementsStore.getState().elements).toHaveLength(0)
+    expect(store.getState().elements).toHaveLength(0)
   })
 })

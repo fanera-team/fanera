@@ -108,7 +108,6 @@ export function useStickyPlacement({
     if (!placement.dragged) {
       return { ...placement.world, w: STICKY_DEFAULT_SIZE, h: STICKY_DEFAULT_SIZE }
     }
-    if (distance < DRAG_THRESHOLD) return
     return dragBounds(placement.world, screenToWorld(getCamera(), screen.x, screen.y))
   }
 

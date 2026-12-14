@@ -216,6 +216,29 @@ for (const theme of ['light', 'dark'] as const) {
     await page.mouse.click(x + 650, y + 260)
     await editor.press('Enter')
     const backgrounds = panel.getByRole('group', { name: 'Background' })
+    const swatches = backgrounds.getByRole('button')
+    await expect(swatches).toHaveCount(6)
+    for (const [label, token] of Object.entries({
+      Yellow: 'yellow',
+      Pink: 'pink',
+      Green: 'green',
+      Blue: 'blue',
+      Peach: 'peach',
+      'Pale yellow': 'pale-yellow',
+    })) {
+      const color = await page.evaluate(
+        (token) =>
+          getComputedStyle(document.documentElement)
+            .getPropertyValue('--sticky-' + token)
+            .trim(),
+        token,
+      )
+      const rgb = color.match(/[a-f\d]{2}/gi)?.map((hex) => parseInt(hex, 16))
+      await expect(backgrounds.getByRole('button', { name: label, exact: true })).toHaveCSS(
+        'background-color',
+        'rgb(' + rgb?.join(', ') + ')',
+      )
+    }
     await backgrounds.getByRole('button', { name: 'Blue' }).click()
     await page.mouse.click(x + 600, y + 280)
     await editor.fill('Top')
@@ -322,3 +345,91 @@ for (const reason of ['Escape', 'blur', 'pointercancel']) {
     await expect.poll(() => note.boundingBox()).toEqual(before)
   })
 }
+
+async function navigateToBoard(page: Page, id: string) {
+  // Переход внутри SPA без перезагрузки (из каталога пока доступна только demo).
+  await page.evaluate((id) => {
+    history.pushState(null, '', '/b/' + id)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }, id)
+  await expect(page.locator('canvas')).toBeVisible()
+}
+
+test('доски изолированы, при возврате остаётся текст без выделения и редактора', async ({
+  page,
+}) => {
+  const { x, y } = await openBoard(page)
+  const firstId = new URL(page.url()).pathname.split('/').pop()!
+  await chooseSticky(page)
+  await page.mouse.click(x + 600, y + 300)
+  await editorOn(page).fill('Board A')
+  await editorOn(page).press('Enter')
+  const noteA = page.getByRole('button', { name: 'Edit sticky note “Board A”' })
+  await expect(noteA).toBeVisible()
+  await page.mouse.dblclick(x + 650, y + 350)
+  await expect(editorOn(page)).toBeFocused()
+  await navigateToBoard(page, 'demo')
+  await expect(noteA).toHaveCount(0)
+  await expect(editorOn(page)).toHaveCount(0)
+  await chooseSticky(page)
+  await page.mouse.click(x + 600, y + 300)
+  await editorOn(page).fill('Board B')
+  await editorOn(page).press('Enter')
+  const noteB = page.getByRole('button', { name: 'Edit sticky note “Board B”' })
+  await expect(noteB).toBeVisible()
+  await navigateToBoard(page, firstId)
+  await expect(noteA).toBeVisible()
+  await expect(noteB).toHaveCount(0)
+  await expect(editorOn(page)).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Sticky note properties' })).toHaveCount(0)
+})
+
+test('после выхода второй пользователь не видит стикеры предыдущей сессии', async ({ page }) => {
+  const { x, y } = await openBoard(page)
+  const id = new URL(page.url()).pathname.split('/').pop()!
+  await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 204 }))
+  await page.route('**/api/workspaces', (route) => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/auth/login', (route) =>
+    route.fulfill({
+      json: {
+        ...session,
+        user: { ...session.user, id: '93777d50-156f-42c6-a965-cc7c84d28230', name: 'Second user' },
+      },
+    }),
+  )
+  await chooseSticky(page)
+  await page.mouse.click(x + 600, y + 300)
+  await editorOn(page).fill('Private')
+  await editorOn(page).press('Enter')
+  const note = page.getByRole('button', { name: 'Edit sticky note “Private”' })
+  await expect(note).toBeVisible()
+  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL('/login')
+  await page.getByLabel('Email').fill('other@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('test-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL('/workspaces')
+  await navigateToBoard(page, id)
+  await expect(note).toHaveCount(0)
+})
+
+test('возврат к началу протягивания сохраняет предпросмотр и создаёт минимальный стикер', async ({
+  page,
+}) => {
+  const { canvas, x, y } = await openBoard(page)
+  await chooseSticky(page)
+  await page.mouse.move(x + 600, y + 300)
+  await page.mouse.down()
+  await page.mouse.move(x + 750, y + 450)
+  await expect.poll(async () => (await pixelAt(canvas, 690, 390))[3]).toBeGreaterThan(0)
+  await page.mouse.move(x + 600, y + 300)
+  await expect.poll(async () => (await pixelAt(canvas, 690, 390))[3]).toBe(0)
+  await expect.poll(async () => (await pixelAt(canvas, 625, 325))[3]).toBeGreaterThan(0)
+  await page.mouse.up()
+  await expect(editorOn(page)).toBeFocused()
+  await editorOn(page).press('Enter')
+  await expect
+    .poll(() => page.getByRole('button', { name: 'Edit sticky note text' }).boundingBox())
+    .toEqual({ x: x + 600, y: y + 300, width: 56, height: 56 })
+})
