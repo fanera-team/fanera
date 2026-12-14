@@ -52,6 +52,8 @@
   --color-sticky-pink: var(--sticky-pink);
   --color-sticky-green: var(--sticky-green);
   --color-sticky-blue: var(--sticky-blue);
+  --color-sticky-peach: var(--sticky-peach);
+  --color-sticky-pale-yellow: var(--sticky-pale-yellow);
   --color-sticky-ink: var(--sticky-ink);
   --color-object-outline: var(--object-outline);
   --color-popover: var(--popover);
@@ -78,6 +80,7 @@
 }
 
 :root {
+  --mouse-cursor: url('/cursors/pointer-light.svg') 1 1, auto;
   --background: #f5f7fa;
   --foreground: #222936;
   --card: #ffffff;
@@ -117,10 +120,12 @@
   --tip-error-surface: #faecef;
   --tip-error-border: #e7b5c0;
   --tip-error-icon: #a3475f;
-  --sticky-yellow: #ffe99e;
-  --sticky-pink: #f8dde3;
-  --sticky-green: #dfebdd;
-  --sticky-blue: #e2eaf2;
+  --sticky-yellow: #ffe174;
+  --sticky-pink: #f7c9d2;
+  --sticky-green: #bdedcb;
+  --sticky-blue: #b8ddf8;
+  --sticky-peach: #ffd8b1;
+  --sticky-pale-yellow: #ffe99e;
   --sticky-ink: #292522;
   --object-outline: #27313c;
   --radius-sm-token: 4px;
@@ -150,6 +155,7 @@
 }
 
 .dark {
+  --mouse-cursor: url('/cursors/pointer-dark.svg') 1 1, auto;
   --background: #171d28;
   --foreground: #edf1f6;
   --card: #252c38;
@@ -194,7 +200,7 @@
 .sticky-opacity {
   appearance: none;
   background: transparent;
-  cursor: pointer;
+  cursor: var(--mouse-cursor);
 }
 
 .sticky-opacity:focus-visible {
@@ -248,15 +254,10 @@
     @apply font-sans;
     background-color: var(--background);
     color-scheme: light;
-    cursor:
-      url('/cursors/pointer-light.svg') 1 1,
-      auto;
+    cursor: var(--mouse-cursor);
   }
   html.dark {
     color-scheme: dark;
-    cursor:
-      url('/cursors/pointer-dark.svg') 1 1,
-      auto;
   }
   button,
   a,
@@ -284,6 +285,11 @@
       transition-duration: 0ms;
     }
   }
+}
+
+.cursor-default,
+.cursor-pointer {
+  cursor: var(--mouse-cursor);
 }
 
 .board-cursors {

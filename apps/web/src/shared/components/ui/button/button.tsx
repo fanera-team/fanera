@@ -12,6 +12,8 @@ const buttonVariants = cva(
         secondary: 'bg-accent text-accent-ink hover:border-primary',
         outline: 'border-border bg-card text-foreground hover:bg-muted aria-expanded:bg-muted',
         ghost: 'hover:bg-muted hover:text-foreground',
+        sticky:
+          'bg-sticky-control text-card-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-primary rounded-[7px] border-0 font-medium focus-visible:border-0 disabled:opacity-40',
         destructive:
           'border-destructive bg-destructive-subtle text-destructive hover:bg-destructive hover:text-destructive-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
@@ -23,6 +25,9 @@ const buttonVariants = cva(
         'icon-s': "size-8 [&_svg:not([class*='size-'])]:size-4",
         'icon-m': "size-10 [&_svg:not([class*='size-'])]:size-5",
         'icon-board': "size-11 [&_svg:not([class*='size-'])]:size-5",
+        'sticky-font': 'h-[34px] w-[47px] p-0 text-[13px]',
+        'sticky-alignment': 'h-8 w-16 p-0 text-[10px]',
+        'sticky-layer': 'h-[42px] w-[47px] p-0 [&_svg:not([class*="size-"])]:size-[18px]',
         'icon-l': "size-12 [&_svg:not([class*='size-'])]:size-6",
         // Keep existing public names for callers that have not migrated yet.
         default: "h-10 gap-2 px-4 [&_svg:not([class*='size-'])]:size-5",

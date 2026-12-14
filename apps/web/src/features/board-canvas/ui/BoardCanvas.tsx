@@ -23,7 +23,7 @@ import type { BoardTool } from '@/shared/components/ui'
 import { getPointerPosition } from '../lib/pointer/pointer'
 import { useCanvasInteraction } from '../lib/useCanvasInteraction/useCanvasInteraction'
 import { useStickyPlacement } from '../lib/useStickyPlacement'
-import { useStickyTransform } from '../lib/useStickyTransform'
+import { useStickyTransform, type StickyCorner } from '../lib/useStickyTransform'
 import { BoardGrid } from './BoardGrid'
 import { StickyOverlay } from './StickyOverlay'
 import { StickyProperties, StickySwatches } from './StickyProperties'
@@ -99,10 +99,18 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
     onCameraApplied: updateOverlay,
   })
 
-  function getRenderedCamera(): Camera {
+  const getRenderedCamera = useCallback((): Camera => {
     const layer = layerRef.current
     return layer ? { ...layer.position(), scale: layer.scaleX() } : camera
-  }
+  }, [camera])
+
+  const startTransform = transform.start
+  const onResize = useCallback(
+    (sticky: BoardSticky, event: PointerEvent, corner: StickyCorner) => {
+      if (stageContent) startTransform(event, sticky, corner, stageContent, getRenderedCamera)
+    },
+    [stageContent, startTransform, getRenderedCamera],
+  )
 
   const attachStage = useCallback((stage: StageType | null) => {
     setStageContent(stage?.getContent() ?? null)
@@ -161,13 +169,16 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
     }
   }, [finishEdit])
 
-  function startEdit(sticky: BoardSticky, trigger?: HTMLButtonElement) {
-    if (sessionRef.current?.sticky.id === sticky.id) return
-    finishEdit(true)
-    sessionRef.current = { sticky, trigger }
-    setSelectedId(sticky.id)
-    setEditingId(sticky.id)
-  }
+  const startEdit = useCallback(
+    (sticky: BoardSticky, trigger?: HTMLButtonElement) => {
+      if (sessionRef.current?.sticky.id === sticky.id) return
+      finishEdit(true)
+      sessionRef.current = { sticky, trigger }
+      setSelectedId(sticky.id)
+      setEditingId(sticky.id)
+    },
+    [finishEdit],
+  )
 
   const { previewRef, cancel, start, move, finish } = useStickyPlacement({
     enabled: activeTool === 'sticky',
@@ -265,7 +276,6 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
           move(event)
         }}
         onPointerUp={finish}
-        onPointerCancel={cancel}
         onPointerClick={onPointerClick}
         onPointerDblClick={onPointerDoubleClick}
         {...handlers}
@@ -317,11 +327,9 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
                       sticky={previewElement(element)}
                       selected={selectedId === element.id}
                       editor={editingId === element.id ? editorRef : null}
-                      onEdit={(trigger) => startEdit(element, trigger)}
+                      onEdit={startEdit}
                       onFinish={finishEdit}
-                      onResize={(event, corner) =>
-                        transform.start(event, element, corner, stageContent, getRenderedCamera)
-                      }
+                      onResize={onResize}
                     />
                   ),
               )}

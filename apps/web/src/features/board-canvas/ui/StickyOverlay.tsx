@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { memo, useLayoutEffect, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StickyCorner } from '../lib/useStickyTransform'
 import {
@@ -13,9 +13,9 @@ interface StickyOverlayProps {
   sticky: BoardSticky
   selected: boolean
   editor: RefObject<HTMLTextAreaElement | null> | null
-  onEdit: (trigger: HTMLButtonElement) => void
+  onEdit: (sticky: BoardSticky, trigger: HTMLButtonElement) => void
   onFinish: (save: boolean, restoreFocus?: boolean) => void
-  onResize?: (event: PointerEvent, corner: StickyCorner) => void
+  onResize?: (sticky: BoardSticky, event: PointerEvent, corner: StickyCorner) => void
 }
 
 const resizeCorners = {
@@ -38,7 +38,7 @@ const verticalPlacement = {
   bottom: 'justify-end',
 }
 
-export function StickyOverlay({
+export const StickyOverlay = memo(function StickyOverlay({
   sticky,
   selected,
   editor,
@@ -79,7 +79,7 @@ export function StickyOverlay({
                 if (event.button !== 0 || !onResize) return
                 event.preventDefault()
                 event.stopPropagation()
-                onResize(event.nativeEvent, corner)
+                onResize(sticky, event.nativeEvent, corner)
               }}
             />
           ))}
@@ -90,7 +90,7 @@ export function StickyOverlay({
         tabIndex={editor ? -1 : 0}
         className="focus-visible:outline-ring inset-0 rounded-lg absolute focus-visible:outline-2 focus-visible:outline-offset-2"
         aria-label={text ? t('board.sticky.editNamed', { text }) : t('board.sticky.editText')}
-        onClick={(event) => onEdit(event.currentTarget)}
+        onClick={(event) => onEdit(sticky, event.currentTarget)}
       />
       {editor && (
         <div
@@ -130,4 +130,4 @@ export function StickyOverlay({
       )}
     </div>
   )
-}
+})

@@ -21,6 +21,8 @@ export const STICKY_TEXT_COLORS = {
 
 export const STICKY_FONT_SIZES = { S: 12, M: 16, L: 20, XL: 24 } as const
 export const STICKY_LINE_HEIGHT = 1.2
+// При минимальной высоте под текст остаётся 7/12 высоты — хватает на строку XL.
+export const STICKY_MIN_SIZE = 56
 export const STICKY_DEFAULT_SIZE = 300
 export const STICKY_CORNER_RADIUS = 8
 export const STICKY_TEXT_LIMIT = 10_000

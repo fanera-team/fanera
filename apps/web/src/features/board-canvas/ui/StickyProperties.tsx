@@ -1,7 +1,7 @@
 import { useId, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, BringToFront, SendToBack } from 'lucide-react'
-import { cva } from 'class-variance-authority'
+import { Button } from '@/shared/components/ui'
 import {
   STICKY_BACKGROUNDS,
   getStickyStyle,
@@ -15,20 +15,6 @@ import {
 
 const panel =
   'border-border bg-card text-card-foreground shadow-sticky-panel pointer-events-auto rounded-xl border p-4'
-const optionButton = cva(
-  'bg-sticky-control text-card-foreground hover:bg-accent focus-visible:outline-ring rounded-[7px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40',
-  {
-    variants: {
-      selected: { true: 'bg-accent text-primary', false: '' },
-      size: {
-        font: 'h-[34px] w-[47px] text-[13px]',
-        alignment: 'h-8 w-16 text-[10px]',
-        layer: 'h-[42px] w-[47px] inline-grid place-items-center',
-      },
-    },
-  },
-)
-
 const horizontalAlignments = ['left', 'center', 'right'] as const
 const verticalAlignments = ['top', 'middle', 'bottom'] as const
 const layerActions = [
@@ -113,15 +99,16 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
           <legend className="mb-[9px]">{t('board.sticky.fontSize')}</legend>
           <div className="gap-2 flex flex-wrap">
             {Object.entries(STICKY_FONT_SIZES).map(([label, fontSize]) => (
-              <button
+              <Button
                 key={label}
                 type="button"
+                variant="sticky"
+                size="sticky-font"
                 aria-pressed={style.fontSize === fontSize}
-                className={optionButton({ selected: style.fontSize === fontSize, size: 'font' })}
                 onClick={() => updateSticky(sticky.id, { style: { fontSize } })}
               >
                 {label}
-              </button>
+              </Button>
             ))}
           </div>
         </fieldset>
@@ -133,18 +120,16 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
             className="gap-2 flex flex-wrap"
           >
             {horizontalAlignments.map((textAlign) => (
-              <button
+              <Button
                 key={textAlign}
                 type="button"
+                variant="sticky"
+                size="sticky-alignment"
                 aria-pressed={style.textAlign === textAlign}
-                className={optionButton({
-                  selected: style.textAlign === textAlign,
-                  size: 'alignment',
-                })}
                 onClick={() => updateSticky(sticky.id, { style: { textAlign } })}
               >
                 {t('board.sticky.align.' + textAlign)}
-              </button>
+              </Button>
             ))}
           </div>
           <div
@@ -153,18 +138,16 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
             className="mt-2 gap-2 flex flex-wrap"
           >
             {verticalAlignments.map((verticalAlign) => (
-              <button
+              <Button
                 key={verticalAlign}
                 type="button"
+                variant="sticky"
+                size="sticky-alignment"
                 aria-pressed={(sticky.verticalAlign ?? 'middle') === verticalAlign}
-                className={optionButton({
-                  selected: (sticky.verticalAlign ?? 'middle') === verticalAlign,
-                  size: 'alignment',
-                })}
                 onClick={() => updateSticky(sticky.id, { verticalAlign })}
               >
                 {t('board.sticky.align.' + verticalAlign)}
-              </button>
+              </Button>
             ))}
           </div>
         </section>
@@ -195,17 +178,18 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
           <legend className="mb-[9px]">{t('board.sticky.layers')}</legend>
           <div className="gap-2 flex flex-wrap">
             {layerActions.map(({ move, Icon }) => (
-              <button
+              <Button
                 key={move}
                 type="button"
+                variant="sticky"
+                size="sticky-layer"
                 disabled={getLayerDestination(move, layerIndex, lastLayerIndex) === layerIndex}
                 aria-label={t('board.sticky.layer.' + move)}
                 title={t('board.sticky.layer.' + move)}
-                className={optionButton({ size: 'layer' })}
                 onClick={() => moveSticky(sticky.id, move)}
               >
                 <Icon size={18} aria-hidden="true" />
-              </button>
+              </Button>
             ))}
           </div>
         </fieldset>

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { screenToWorld, type Camera } from '@/entities/canvas'
-import { useElementsStore, type BoardSticky } from '@/entities/element'
+import { STICKY_MIN_SIZE, useElementsStore, type BoardSticky } from '@/entities/element'
+
+import { useGestureCancellation } from './useGestureCancellation'
 
 export type StickyCorner = 'nw' | 'ne' | 'sw' | 'se'
 type Operation = 'move' | StickyCorner
@@ -14,8 +16,8 @@ function resize(sticky: BoardSticky, corner: StickyCorner, dx: number, dy: numbe
   const localY = dy * cos - dx * sin
   const left = corner.endsWith('w')
   const top = corner.startsWith('n')
-  const w = Math.max(Math.min(sticky.w, 32), sticky.w + (left ? -localX : localX))
-  const h = Math.max(Math.min(sticky.h, 32), sticky.h + (top ? -localY : localY))
+  const w = Math.max(Math.min(sticky.w, STICKY_MIN_SIZE), sticky.w + (left ? -localX : localX))
+  const h = Math.max(Math.min(sticky.h, STICKY_MIN_SIZE), sticky.h + (top ? -localY : localY))
   const offsetX = left ? sticky.w - w : 0
   const offsetY = top ? sticky.h - h : 0
   return {
@@ -41,14 +43,15 @@ export function useStickyTransform() {
   const [preview, setPreview] = useState<{ id: string; bounds: Bounds } | null>(null)
   const [operation, setOperation] = useState<Operation | null>(null)
 
-  useEffect(() => {
-    function cancel() {
-      if (!gesture.current) return
-      gesture.current = null
-      setPreview(null)
-      setOperation(null)
-    }
+  const cancel = useCallback(() => {
+    if (!gesture.current) return
+    gesture.current = null
+    setPreview(null)
+    setOperation(null)
+  }, [])
+  useGestureCancellation(gesture, cancel)
 
+  useEffect(() => {
     function update(event: PointerEvent) {
       const current = gesture.current
       if (!current || event.pointerId !== current.pointerId) return
@@ -68,58 +71,47 @@ export function useStickyTransform() {
       cancel()
     }
 
-    function abortPointer(event: PointerEvent) {
-      if (event.pointerId === gesture.current?.pointerId) cancel()
-    }
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') cancel()
-    }
-
     window.addEventListener('pointermove', update)
     window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', abortPointer)
-    window.addEventListener('blur', cancel)
-    window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('pointermove', update)
       window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', abortPointer)
-      window.removeEventListener('blur', cancel)
-      window.removeEventListener('keydown', onKeyDown)
     }
-  }, [])
+  }, [cancel])
 
-  function start(
-    event: PointerEvent,
-    sticky: BoardSticky,
-    operation: Operation,
-    content: HTMLDivElement,
-    getCamera: () => Camera,
-  ) {
-    if (gesture.current || event.button !== 0 || !event.isPrimary) return
-    function worldAt(pointer: PointerEvent) {
-      const { left, top } = content.getBoundingClientRect()
-      return screenToWorld(getCamera(), pointer.clientX - left, pointer.clientY - top)
-    }
-    const origin = worldAt(event)
-    gesture.current = {
-      pointerId: event.pointerId,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      sticky,
-      operation,
-      dragged: false,
-      getBounds(pointer) {
-        const world = worldAt(pointer)
-        const dx = world.x - origin.x
-        const dy = world.y - origin.y
-        return operation === 'move'
-          ? { x: sticky.x + dx, y: sticky.y + dy, w: sticky.w, h: sticky.h }
-          : resize(sticky, operation, dx, dy)
-      },
-    }
-  }
+  const start = useCallback(
+    (
+      event: PointerEvent,
+      sticky: BoardSticky,
+      operation: Operation,
+      content: HTMLDivElement,
+      getCamera: () => Camera,
+    ) => {
+      if (gesture.current || event.button !== 0 || !event.isPrimary) return
+      function worldAt(pointer: PointerEvent) {
+        const { left, top } = content.getBoundingClientRect()
+        return screenToWorld(getCamera(), pointer.clientX - left, pointer.clientY - top)
+      }
+      const origin = worldAt(event)
+      gesture.current = {
+        pointerId: event.pointerId,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        sticky,
+        operation,
+        dragged: false,
+        getBounds(pointer) {
+          const world = worldAt(pointer)
+          const dx = world.x - origin.x
+          const dy = world.y - origin.y
+          return operation === 'move'
+            ? { x: sticky.x + dx, y: sticky.y + dy, w: sticky.w, h: sticky.h }
+            : resize(sticky, operation, dx, dy)
+        },
+      }
+    },
+    [],
+  )
 
   return { start, preview, operation, isDragging: () => gesture.current?.dragged === true }
 }

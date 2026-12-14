@@ -3,8 +3,10 @@ import type { KonvaEventObject } from 'konva/lib/Node'
 import type { Rect } from 'konva/lib/shapes/Rect'
 import type { Vector2d } from 'konva/lib/types'
 import { screenToWorld, type Camera } from '@/entities/canvas'
-import { STICKY_DEFAULT_SIZE, type BoardSticky } from '@/entities/element'
+import { STICKY_DEFAULT_SIZE, STICKY_MIN_SIZE, type BoardSticky } from '@/entities/element'
 import { getPointerPosition } from './pointer/pointer'
+
+import { useGestureCancellation } from './useGestureCancellation'
 
 const DRAG_THRESHOLD = 5
 
@@ -18,11 +20,13 @@ interface Placement {
 }
 
 function dragBounds(start: Vector2d, end: Vector2d): StickyBounds {
+  const w = Math.max(STICKY_MIN_SIZE, Math.abs(end.x - start.x))
+  const h = Math.max(STICKY_MIN_SIZE, Math.abs(end.y - start.y))
   return {
-    x: Math.min(start.x, end.x),
-    y: Math.min(start.y, end.y),
-    w: Math.abs(end.x - start.x) || 1,
-    h: Math.abs(end.y - start.y) || 1,
+    x: end.x < start.x ? start.x - w : start.x,
+    y: end.y < start.y ? start.y - h : start.y,
+    w,
+    h,
   }
 }
 
@@ -49,31 +53,19 @@ export function useStickyPlacement({
     previewRef.current?.getLayer()?.batchDraw()
   }, [])
 
+  const cancelPointer = useGestureCancellation(gesture, cancel, enabled)
+
   useEffect(() => {
     if (!enabled) return
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') cancel()
-    }
-
-    function onPointerEnd(event: PointerEvent) {
-      if (event.pointerId === gesture.current?.pointerId) cancel()
-    }
-
-    stageContent?.addEventListener('pointerleave', onPointerEnd)
-    window.addEventListener('keydown', onKeyDown)
-    // Up over an overlay or outside the stage ends the gesture without placing a note.
-    window.addEventListener('pointerup', onPointerEnd)
-    window.addEventListener('pointercancel', onPointerEnd)
-    window.addEventListener('blur', cancel)
+    // Konva finishes a placement first. A remaining pointerup happened outside the stage.
+    stageContent?.addEventListener('pointerleave', cancelPointer)
+    window.addEventListener('pointerup', cancelPointer)
     return () => {
       cancel()
-      stageContent?.removeEventListener('pointerleave', onPointerEnd)
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('pointerup', onPointerEnd)
-      window.removeEventListener('pointercancel', onPointerEnd)
-      window.removeEventListener('blur', cancel)
+      stageContent?.removeEventListener('pointerleave', cancelPointer)
+      window.removeEventListener('pointerup', cancelPointer)
     }
-  }, [enabled, stageContent, cancel])
+  }, [enabled, stageContent, cancel, cancelPointer])
 
   function start(event: KonvaEventObject<PointerEvent>) {
     if (

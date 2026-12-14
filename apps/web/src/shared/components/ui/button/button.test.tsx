@@ -5,6 +5,7 @@ import { Button } from './button'
 
 const CREATE = 'Создать доску'
 const UNAVAILABLE = 'Недоступно'
+const FONT_SIZE_L = 'L'
 
 function BoardForm({ loading, onConfirm }: { loading: boolean; onConfirm: () => void }) {
   return (
@@ -81,5 +82,20 @@ describe('Button', () => {
     await user.click(button)
 
     expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('передаёт состояние выбора панели стикера', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    render(
+      <Button variant="sticky" size="sticky-font" aria-pressed="true" onClick={onClick}>
+        {FONT_SIZE_L}
+      </Button>,
+    )
+
+    const button = screen.getByRole('button', { name: 'L' })
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    await user.click(button)
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 })

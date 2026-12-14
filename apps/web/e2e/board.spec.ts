@@ -53,6 +53,7 @@ test('перемещает стикер и меняет размер от угл
   await page.mouse.down()
   await page.mouse.move(moveX + 80, moveY + 45, { steps: 4 })
   await page.mouse.up()
+  await expect.poll(async () => (await note.boundingBox())!.x).toBeCloseTo(before.x + 80)
   const moved = (await note.boundingBox())!
   expect(moved.x - before.x).toBeCloseTo(80)
   expect(moved.y - before.y).toBeCloseTo(45)
@@ -68,6 +69,7 @@ test('перемещает стикер и меняет размер от угл
   await page.mouse.down()
   await page.mouse.move(x - 50, y - 25, { steps: 4 })
   await page.mouse.up()
+  await expect.poll(async () => (await note.boundingBox())!.width).toBeCloseTo(moved.width + 50)
   const resized = (await note.boundingBox())!
   expect(resized.x - moved.x).toBeCloseTo(-50)
   expect(resized.y - moved.y).toBeCloseTo(-25)
@@ -253,5 +255,70 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(editor).toHaveCSS('text-align', 'right')
     const box = (await editor.boundingBox())!
     expect(box.y + box.height - y).toBeCloseTo(548)
+  })
+}
+
+for (const [dx, dy] of [
+  [150, 0],
+  [0, -150],
+  [-1, 150],
+]) {
+  test(`протягивание (${dx}, ${dy}) при 125% оставляет место под текст`, async ({ page }) => {
+    const { canvas, x, y } = await openBoard(page)
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await expect(page.getByText('125%')).toBeVisible()
+    await chooseSticky(page)
+    await page.mouse.move(x + 700, y + 400)
+    await page.mouse.down()
+    await page.mouse.move(x + 700 + dx, y + 400 + dy)
+    const left = dx < 0 ? 630 : 700
+    const top = dy < 0 ? 250 : 400
+    await expect
+      .poll(async () => (await pixelAt(canvas, left + 60, top + 60))[3])
+      .toBeGreaterThan(0)
+    await page.mouse.up()
+    const editor = editorOn(page)
+    await expect(editor).toBeFocused()
+    await editor.fill('A')
+    await editor.press('Enter')
+    const note = page.getByRole('button', { name: 'Edit sticky note “A”' })
+    await expect
+      .poll(() => note.boundingBox())
+      .toEqual({
+        x: x + left,
+        y: y + top,
+        width: Math.max(70, Math.abs(dx)),
+        height: Math.max(70, Math.abs(dy)),
+      })
+  })
+}
+
+for (const reason of ['Escape', 'blur', 'pointercancel']) {
+  test(reason + ' отменяет перемещение, чужой pointercancel игнорируется', async ({ page }) => {
+    const { canvas, x, y } = await openBoard(page)
+    await chooseSticky(page)
+    await page.mouse.click(x + 600, y + 300)
+    await editorOn(page).fill('Drag')
+    await editorOn(page).press('Enter')
+    await page.keyboard.press('v')
+    const note = page.getByRole('button', { name: 'Edit sticky note “Drag”' })
+    const before = (await note.boundingBox())!
+    await expect.poll(() => pixelAt(canvas, 620, 320)).toEqual([255, 225, 116, 255])
+    await page.mouse.move(x + 700, y + 400)
+    await page.mouse.down()
+    await page.mouse.move(x + 780, y + 400)
+    await expect.poll(async () => (await note.boundingBox())!.x).toBe(before.x + 80)
+    await page.evaluate(() =>
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 99 })),
+    )
+    await expect.poll(async () => (await note.boundingBox())!.x).toBe(before.x + 80)
+    if (reason === 'Escape') await page.keyboard.press('Escape')
+    else if (reason === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    else
+      await page.evaluate(() =>
+        window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })),
+      )
+    await page.mouse.up()
+    await expect.poll(() => note.boundingBox()).toEqual(before)
   })
 }
