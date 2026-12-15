@@ -7,7 +7,7 @@ import type { DefaultJobOptions } from 'bullmq';
  * Имя очереди — ключ объекта queueRegistry, поэтому отдельного поля name нет:
  * добавление очереди в реестр одновременно задаёт её имя.
  */
-export interface QueueDefinition {
+interface QueueDefinitionBase {
   /**
    * Опции джоб по умолчанию для этой очереди: `removeOnComplete`, `attempts`,
    * `backoff`. BullMQ применяет их при добавлении джоб; отдельная джоб
@@ -32,17 +32,26 @@ export interface QueueDefinition {
     max: number;
     duration: number;
   };
-  /**
-   * Как очередь защищается от дубликатов джоб:
-   * - `jobId` — producer задаёт детерминированный jobId без двоеточия; пока
-   *   джоба хранится в Redis, джоба с тем же id не добавится;
-   * - `bullmq-deduplication` — джоба передаёт `deduplication.id` (например,
-   *   компакция доски);
-   * - `none` — дедупликация на уровне отдельной джобы не нужна; для
-   *   maintenance её обеспечивает id Job Scheduler, а не jobId.
-   */
-  deduplication: 'jobId' | 'bullmq-deduplication' | 'none';
 }
+
+/**
+ * Как очередь защищается от дубликатов джоб:
+ * - `jobId` — producer задаёт детерминированный jobId без двоеточия; пока
+ *   джоба хранится в Redis, джоба с тем же id не добавится;
+ * - `bullmq-deduplication` — джоба передаёт `deduplication.id` (например,
+ *   компакция доски);
+ * - `none` — дедупликация на уровне отдельной джобы не нужна; для
+ *   maintenance её обеспечивает id Job Scheduler, а не jobId.
+ */
+export type QueueDefinition =
+  | (QueueDefinitionBase & {
+      deduplication: 'jobId';
+      jobIdPrefix: string;
+    })
+  | (QueueDefinitionBase & {
+      deduplication: 'bullmq-deduplication' | 'none';
+      jobIdPrefix?: never;
+    });
 
 export const queueRegistry = {
   ai: {
@@ -53,6 +62,7 @@ export const queueRegistry = {
     },
     concurrency: 25,
     deduplication: 'jobId',
+    jobIdPrefix: 'ai',
   },
   images: {
     defaultJobOptions: {
@@ -62,6 +72,7 @@ export const queueRegistry = {
     // sharp — CPU-bound; берём число ядер, доступных процессу
     concurrency: availableParallelism(),
     deduplication: 'jobId',
+    jobIdPrefix: 'img',
   },
   compaction: {
     defaultJobOptions: {
@@ -78,6 +89,7 @@ export const queueRegistry = {
     },
     concurrency: 4,
     deduplication: 'jobId',
+    jobIdPrefix: 'ver',
   },
   'board-copy': {
     defaultJobOptions: {
@@ -86,6 +98,7 @@ export const queueRegistry = {
     },
     concurrency: 2,
     deduplication: 'jobId',
+    jobIdPrefix: 'copy',
   },
   restore: {
     defaultJobOptions: {
@@ -94,6 +107,7 @@ export const queueRegistry = {
     },
     concurrency: 4,
     deduplication: 'jobId',
+    jobIdPrefix: 'restore',
   },
   notifications: {
     defaultJobOptions: {
@@ -103,6 +117,7 @@ export const queueRegistry = {
     concurrency: 4,
     limiter: { max: 25, duration: 1000 },
     deduplication: 'jobId',
+    jobIdPrefix: 'tg',
   },
   maintenance: {
     defaultJobOptions: {

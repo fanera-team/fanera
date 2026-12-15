@@ -3,7 +3,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Queue, QueueEvents } from 'bullmq';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { QueueTestModule } from './fixtures/queue-test.module.js';
+import { QueueTestProcessor } from './fixtures/queue-test.processor.js';
 import { TEST_SCHEDULER_ID } from './fixtures/queue-test-scheduler.service.js';
 
 interface TestWorker {
@@ -41,6 +43,21 @@ function waitForCompletion(queueEvents: QueueEvents): Promise<void> {
   });
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timeout: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => {
+      reject(new Error(`Ожидание превысило ${timeoutMs} мс`));
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timeout) {
+      clearTimeout(timeout);
+    }
+  });
+}
+
 describe('BullMQ worker (e2e)', () => {
   it('обрабатывает добавленную в очередь задачу', async () => {
     const worker = await createTestWorker();
@@ -69,6 +86,78 @@ describe('BullMQ worker (e2e)', () => {
       await worker.queue.removeJobScheduler(TEST_SCHEDULER_ID);
       await queueEvents?.close();
       await worker.app.close();
+    }
+  });
+
+  it('завершает активную задачу и не берёт новые при graceful shutdown', async () => {
+    const worker = await createTestWorker();
+    let queueEvents: QueueEvents | undefined;
+    let processor: QueueTestProcessor | undefined;
+    let appClosePromise: Promise<void> | undefined;
+    let appClosed = false;
+    let schedulerRemoved = false;
+    let inspectionQueue: Queue<{ value: string }> | undefined;
+
+    try {
+      await worker.app.init();
+
+      const testProcessor = worker.app.get(QueueTestProcessor);
+      processor = testProcessor;
+      queueEvents = new QueueEvents('maintenance', {
+        connection: worker.queue.opts.connection,
+      });
+      await queueEvents.waitUntilReady();
+
+      const activeJob = await worker.queue.add(
+        'worker-graceful-shutdown-active',
+        { value: 'active' },
+        { jobId: `worker-active-${randomUUID()}` },
+      );
+      const queuedJobId = `worker-queued-${randomUUID()}`;
+      await worker.queue.add(
+        'worker-graceful-shutdown-queued',
+        { value: 'queued' },
+        { jobId: queuedJobId },
+      );
+
+      await testProcessor.waitForActiveJobStarted();
+      await worker.queue.removeJobScheduler(TEST_SCHEDULER_ID);
+      schedulerRemoved = true;
+
+      appClosePromise = worker.app.close();
+      await expect(
+        Promise.race([
+          appClosePromise.then(() => 'closed'),
+          delay(100).then(() => 'pending'),
+        ]),
+      ).resolves.toBe('pending');
+
+      testProcessor.releaseActiveJob();
+      await expect(
+        activeJob.waitUntilFinished(queueEvents, 10_000),
+      ).resolves.toEqual({ value: 'active' });
+      await withTimeout(appClosePromise, 10_000);
+      appClosed = true;
+
+      inspectionQueue = new Queue('maintenance', {
+        connection: worker.queue.opts.connection,
+      });
+      await inspectionQueue.waitUntilReady();
+      const queuedJob = await inspectionQueue.getJob(queuedJobId);
+
+      expect(queuedJob).toBeDefined();
+      await expect(queuedJob?.getState()).resolves.toBe('waiting');
+      await queuedJob?.remove();
+    } finally {
+      processor?.releaseActiveJob();
+      if (!schedulerRemoved) {
+        await worker.queue.removeJobScheduler(TEST_SCHEDULER_ID);
+      }
+      await inspectionQueue?.close();
+      await queueEvents?.close();
+      if (!appClosed) {
+        await (appClosePromise ?? worker.app.close());
+      }
     }
   });
 
