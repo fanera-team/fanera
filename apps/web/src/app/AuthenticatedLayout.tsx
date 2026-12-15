@@ -23,7 +23,7 @@ export function AuthenticatedLayout({
   const sidebarOverlay = sidebarOpen && !sidebarPinned
 
   return (
-    <div className="bg-background text-foreground relative flex min-h-screen">
+    <div className="bg-background text-foreground relative flex min-h-dvh">
       {sidebarOverlay && (
         <button
           type="button"
@@ -40,14 +40,14 @@ export function AuthenticatedLayout({
         onHome={onHome}
         className={sidebarOverlay ? 'inset-y-0 left-0 fixed z-20' : 'top-0 sticky'}
       />
-      <div className="min-w-0 flex min-h-screen flex-1 flex-col">
+      <div className="min-w-0 flex flex-1 flex-col">
         <Header
           sidebarOpen={sidebarOpen}
           onOpenSidebar={() => setSidebarOpen(true)}
           user={user}
           onSignOut={onSignOut}
         />
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="min-w-0 relative flex-1">{children}</main>
       </div>
     </div>
   )

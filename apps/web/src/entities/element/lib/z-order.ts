@@ -26,6 +26,25 @@ const SMALLEST_KEY = '1'
 // никогда — например, для нулевого ключа («0» значение 0, а «ниже нуля» нет).
 const MAX_KEY_LENGTH = 64
 
+export type LayerMove = 'back' | 'backward' | 'forward' | 'front'
+
+export function compareByZ(first: Element, second: Element): number {
+  return first.z < second.z ? -1 : first.z > second.z ? 1 : 0
+}
+
+export function getLayerDestination(move: LayerMove, index: number, last: number): number {
+  switch (move) {
+    case 'back':
+      return 0
+    case 'backward':
+      return Math.max(0, index - 1)
+    case 'forward':
+      return Math.min(last, index + 1)
+    case 'front':
+      return last
+  }
+}
+
 // Значение ключа как целое число, приведённое к общей длине length: цифры ключа считаются
 // разрядами дроби, недостающие разряды дописываются нулями справа (значащие ведущие нули
 // сохраняются). Ключ «1» при length=2 — это 62.

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps, ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './button'
 
@@ -28,6 +28,7 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
+const stickyFontSizes = { selected: 'M', other: 'L' }
 
 export const Primary: Story = {
   render: (args) => <ButtonStory labelKey="stories.button.createBoard" {...args} />,
@@ -92,4 +93,37 @@ function IconOnlySizesStory() {
 
 export const IconOnlySizes: Story = {
   render: () => <IconOnlySizesStory />,
+}
+
+function StickyControlsStory() {
+  const { t } = useTranslation('ui')
+
+  return (
+    <div className="gap-4 flex flex-col">
+      {[false, true].map((dark) => (
+        <div key={String(dark)} className={dark ? 'dark' : ''}>
+          <div className="bg-card gap-2 p-4 flex items-center">
+            <Button variant="sticky" size="sticky-font" aria-pressed="true">
+              {stickyFontSizes.selected}
+            </Button>
+            <Button variant="sticky" size="sticky-font" aria-pressed="false">
+              {stickyFontSizes.other}
+            </Button>
+            <Button
+              variant="sticky"
+              size="sticky-layer"
+              disabled
+              aria-label={t('board.sticky.layer.forward')}
+            >
+              <ArrowUp aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export const StickyControls: Story = {
+  render: () => <StickyControlsStory />,
 }
