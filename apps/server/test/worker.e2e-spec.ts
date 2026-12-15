@@ -165,6 +165,7 @@ describe('BullMQ worker (e2e)', () => {
     const first = await createTestWorker();
     let second: TestWorker | undefined;
     let third: TestWorker | undefined;
+    let schedulerInspectionQueue: Queue<{ value: string }> | undefined;
     const queueEvents = new QueueEvents('maintenance', {
       connection: first.queue.opts.connection,
     });
@@ -180,6 +181,18 @@ describe('BullMQ worker (e2e)', () => {
         await first.queue.getJobScheduler(TEST_SCHEDULER_ID),
       ).toBeDefined();
       await first.app.close();
+
+      // Проверяем состояние Redis до запуска любого сервиса, который может
+      // повторно зарегистрировать расписание через upsertJobScheduler.
+      schedulerInspectionQueue = new Queue('maintenance', {
+        connection: first.queue.opts.connection,
+      });
+      await schedulerInspectionQueue.waitUntilReady();
+      expect(
+        await schedulerInspectionQueue.getJobScheduler(TEST_SCHEDULER_ID),
+      ).toBeDefined();
+      await schedulerInspectionQueue.close();
+      schedulerInspectionQueue = undefined;
 
       second = await createTestWorker();
       third = await createTestWorker();
@@ -199,6 +212,7 @@ describe('BullMQ worker (e2e)', () => {
       }
 
       await queueEvents.close();
+      await schedulerInspectionQueue?.close();
       await Promise.all([
         first.app.close(),
         second?.app.close(),
