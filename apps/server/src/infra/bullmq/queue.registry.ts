@@ -1,0 +1,117 @@
+import { availableParallelism } from 'node:os';
+import type { DefaultJobOptions } from 'bullmq';
+
+/**
+ * Описание очереди.
+ *
+ * Имя очереди — ключ объекта queueRegistry, поэтому отдельного поля name нет:
+ * добавление очереди в реестр одновременно задаёт её имя.
+ */
+export interface QueueDefinition {
+  /**
+   * Опции джоб по умолчанию для этой очереди: `removeOnComplete`, `attempts`,
+   * `backoff`. BullMQ применяет их при добавлении джоб; отдельная джоб
+   * может переопределить их в своих опциях.
+   *
+   * `attempts` — общее число попыток. BullMQ повторяет любую выброшенную
+   * ошибку, поэтому правило «только 429/5xx/таймаут» задаёт процессор
+   * (остальные ошибки он помечает как UnrecoverableError).
+   */
+  defaultJobOptions?: DefaultJobOptions;
+  /**
+   * Сколько джоб один Worker может выполнять одновременно. Это опция Worker,
+   * а не очереди: значение нужно передать процессору. С двумя инстансами
+   * worker общая concurrency удваивается.
+   */
+  concurrency: number;
+  /**
+   * Ограничение частоты обработки для Worker этой очереди (не более `max`
+   * джоб за `duration` мс). Тоже опция Worker, а не defaultJobOptions.
+   */
+  limiter?: {
+    max: number;
+    duration: number;
+  };
+  /**
+   * Как очередь защищается от дубликатов джоб:
+   * - `jobId` — producer задаёт детерминированный jobId без двоеточия; пока
+   *   джоба хранится в Redis, джоба с тем же id не добавится;
+   * - `bullmq-deduplication` — джоба передаёт `deduplication.id` (например,
+   *   компакция доски);
+   * - `none` — дедупликация на уровне отдельной джобы не нужна; для
+   *   maintenance её обеспечивает id Job Scheduler, а не jobId.
+   */
+  deduplication: 'jobId' | 'bullmq-deduplication' | 'none';
+}
+
+export const queueRegistry = {
+  ai: {
+    defaultJobOptions: {
+      removeOnComplete: { count: 1000 },
+      attempts: 2,
+      backoff: { type: 'exponential', delay: 2000 },
+    },
+    concurrency: 25,
+    deduplication: 'jobId',
+  },
+  images: {
+    defaultJobOptions: {
+      removeOnComplete: { count: 1000 },
+      attempts: 3,
+    },
+    // sharp — CPU-bound; берём число ядер, доступных процессу
+    concurrency: availableParallelism(),
+    deduplication: 'jobId',
+  },
+  compaction: {
+    defaultJobOptions: {
+      removeOnComplete: true,
+      attempts: 5,
+    },
+    concurrency: 4,
+    deduplication: 'bullmq-deduplication',
+  },
+  versions: {
+    defaultJobOptions: {
+      removeOnComplete: { count: 1000 },
+      attempts: 5,
+    },
+    concurrency: 4,
+    deduplication: 'jobId',
+  },
+  'board-copy': {
+    defaultJobOptions: {
+      removeOnComplete: { count: 1000 },
+      attempts: 3,
+    },
+    concurrency: 2,
+    deduplication: 'jobId',
+  },
+  restore: {
+    defaultJobOptions: {
+      removeOnComplete: { count: 1000 },
+      attempts: 3,
+    },
+    concurrency: 4,
+    deduplication: 'jobId',
+  },
+  notifications: {
+    defaultJobOptions: {
+      removeOnComplete: { count: 1000 },
+      attempts: 5,
+    },
+    concurrency: 4,
+    limiter: { max: 25, duration: 1000 },
+    deduplication: 'jobId',
+  },
+  maintenance: {
+    defaultJobOptions: {
+      removeOnComplete: 1,
+    },
+    concurrency: 1,
+    deduplication: 'none',
+  },
+} satisfies Record<string, QueueDefinition>;
+
+/** Имена очередей выводятся из ключей реестра */
+export type QueueName = keyof typeof queueRegistry;
