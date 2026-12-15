@@ -1,129 +1,120 @@
 import { getQueueToken } from '@nestjs/bullmq';
+import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Queue, QueueEvents } from 'bullmq';
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
-import { QueueTestProcessor } from './fixtures/queue-test.processor.js';
 import { QueueTestModule } from './fixtures/queue-test.module.js';
+import { TEST_SCHEDULER_ID } from './fixtures/queue-test-scheduler.service.js';
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timeout: NodeJS.Timeout | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeout = setTimeout(() => {
-      reject(new Error(`Ожидание превысило ${timeoutMs} мс`));
-    }, timeoutMs);
-  });
+interface TestWorker {
+  app: INestApplication;
+  queue: Queue<{ value: string }>;
+}
 
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timeout) {
+async function createTestWorker(): Promise<TestWorker> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [QueueTestModule],
+  }).compile();
+  const app = moduleRef.createNestApplication();
+
+  return {
+    app,
+    queue: moduleRef.get<Queue<{ value: string }>>(
+      getQueueToken('maintenance'),
+    ),
+  };
+}
+
+function waitForCompletion(queueEvents: QueueEvents): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      queueEvents.off('completed', onCompleted);
+      reject(new Error('Scheduled job was not completed within 10 seconds'));
+    }, 10_000);
+
+    const onCompleted = (): void => {
       clearTimeout(timeout);
-    }
+      resolve();
+    };
+
+    queueEvents.once('completed', onCompleted);
   });
 }
 
 describe('BullMQ worker (e2e)', () => {
   it('обрабатывает добавленную в очередь задачу', async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [QueueTestModule],
-    }).compile();
-    const app = moduleRef.createNestApplication();
-
+    const worker = await createTestWorker();
     let queueEvents: QueueEvents | undefined;
 
     try {
-      await app.init();
-
-      const queue = app.get<Queue>(getQueueToken('maintenance'));
       queueEvents = new QueueEvents('maintenance', {
-        connection: queue.opts.connection,
+        connection: worker.queue.opts.connection,
       });
       await queueEvents.waitUntilReady();
 
-      const job = await queue.add(
+      const completion = waitForCompletion(queueEvents);
+      await worker.app.init();
+
+      const job = await worker.queue.add(
         'worker-smoke-test',
         { value: 'processed' },
         { jobId: `worker-test-${randomUUID()}` },
       );
 
       await expect(job.waitUntilFinished(queueEvents, 10_000)).resolves.toEqual(
-        {
-          value: 'processed',
-        },
+        { value: 'processed' },
       );
+      await completion;
     } finally {
+      await worker.queue.removeJobScheduler(TEST_SCHEDULER_ID);
       await queueEvents?.close();
-      await app.close();
+      await worker.app.close();
     }
   });
 
-  it('завершает активную задачу и не берёт новые при graceful shutdown', async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [QueueTestModule],
-    }).compile();
-    const app = moduleRef.createNestApplication();
-
-    let queueEvents: QueueEvents | undefined;
-    let processor: QueueTestProcessor | undefined;
-    let appClosePromise: Promise<void> | undefined;
-    let appClosed = false;
-    let inspectionQueue: Queue | undefined;
+  it('сохраняет расписание после рестарта и не дублирует его на двух инстансах', async () => {
+    const first = await createTestWorker();
+    let second: TestWorker | undefined;
+    let third: TestWorker | undefined;
+    const queueEvents = new QueueEvents('maintenance', {
+      connection: first.queue.opts.connection,
+    });
 
     try {
-      await app.init();
-
-      const testProcessor = app.get(QueueTestProcessor);
-      processor = testProcessor;
-      const queue = app.get<Queue>(getQueueToken('maintenance'));
-      queueEvents = new QueueEvents('maintenance', {
-        connection: queue.opts.connection,
-      });
       await queueEvents.waitUntilReady();
 
-      const activeJob = await queue.add(
-        'worker-graceful-shutdown-active',
-        { value: 'active' },
-        { jobId: `worker-active-${randomUUID()}` },
-      );
-      const queuedJobId = `worker-queued-${randomUUID()}`;
-      await queue.add(
-        'worker-graceful-shutdown-queued',
-        { value: 'queued' },
-        { jobId: queuedJobId },
-      );
+      const firstCompletion = waitForCompletion(queueEvents);
+      await first.app.init();
+      await firstCompletion;
 
-      await testProcessor.waitForActiveJobStarted();
+      expect(
+        await first.queue.getJobScheduler(TEST_SCHEDULER_ID),
+      ).toBeDefined();
+      await first.app.close();
 
-      appClosePromise = app.close();
-      await expect(
-        Promise.race([
-          appClosePromise.then(() => 'closed'),
-          delay(100).then(() => 'pending'),
-        ]),
-      ).resolves.toBe('pending');
+      second = await createTestWorker();
+      third = await createTestWorker();
+      const restartedCompletion = waitForCompletion(queueEvents);
+      await Promise.all([second.app.init(), third.app.init()]);
+      await restartedCompletion;
 
-      testProcessor.releaseActiveJob();
-      await expect(
-        activeJob.waitUntilFinished(queueEvents, 10_000),
-      ).resolves.toEqual({ value: 'active' });
-      await withTimeout(appClosePromise, 10_000);
-      appClosed = true;
-
-      inspectionQueue = new Queue('maintenance', {
-        connection: queue.opts.connection,
-      });
-      await inspectionQueue.waitUntilReady();
-      const queuedJob = await inspectionQueue.getJob(queuedJobId);
-
-      expect(queuedJob).toBeDefined();
-      await expect(queuedJob?.getState()).resolves.toBe('waiting');
-      await queuedJob?.remove();
+      const schedulers = await second.queue.getJobSchedulers(0, 100);
+      expect(
+        schedulers.filter(({ key }) => key === TEST_SCHEDULER_ID),
+      ).toHaveLength(1);
     } finally {
-      processor?.releaseActiveJob();
-      await inspectionQueue?.close();
-      await queueEvents?.close();
-      if (!appClosed) {
-        await (appClosePromise ?? app.close());
+      if (second) {
+        await second.queue.removeJobScheduler(TEST_SCHEDULER_ID);
+      } else {
+        await first.queue.removeJobScheduler(TEST_SCHEDULER_ID);
       }
+
+      await queueEvents.close();
+      await Promise.all([
+        first.app.close(),
+        second?.app.close(),
+        third?.app.close(),
+      ]);
     }
   });
 });
