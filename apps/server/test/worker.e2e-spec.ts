@@ -166,6 +166,10 @@ describe('BullMQ worker (e2e)', () => {
     let second: TestWorker | undefined;
     let third: TestWorker | undefined;
     let schedulerInspectionQueue: Queue<{ value: string }> | undefined;
+    let testError: unknown;
+    let testFailed = false;
+    let cleanupError: unknown;
+    let cleanupFailed = false;
     const queueEvents = new QueueEvents('maintenance', {
       connection: first.queue.opts.connection,
     });
@@ -204,20 +208,35 @@ describe('BullMQ worker (e2e)', () => {
       expect(
         schedulers.filter(({ key }) => key === TEST_SCHEDULER_ID),
       ).toHaveLength(1);
+    } catch (error) {
+      testFailed = true;
+      testError = error;
     } finally {
-      if (second) {
-        await second.queue.removeJobScheduler(TEST_SCHEDULER_ID);
-      } else {
-        await first.queue.removeJobScheduler(TEST_SCHEDULER_ID);
-      }
-
-      await queueEvents.close();
-      await schedulerInspectionQueue?.close();
-      await Promise.all([
+      const cleanupResults = await Promise.allSettled([
+        queueEvents.close(),
+        schedulerInspectionQueue?.close(),
         first.app.close(),
         second?.app.close(),
         third?.app.close(),
+        second
+          ? second.queue.removeJobScheduler(TEST_SCHEDULER_ID)
+          : first.queue.removeJobScheduler(TEST_SCHEDULER_ID),
       ]);
+      const rejectedCleanup = cleanupResults.find(
+        ({ status }) => status === 'rejected',
+      );
+
+      if (rejectedCleanup?.status === 'rejected') {
+        cleanupFailed = true;
+        cleanupError = rejectedCleanup.reason;
+      }
+    }
+
+    if (testFailed) {
+      throw testError;
+    }
+    if (cleanupFailed) {
+      throw cleanupError;
     }
   });
 });
