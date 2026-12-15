@@ -47,14 +47,14 @@ pnpm --filter server test:e2e
 
 `apps/server/.env` для e2e не нужен: обязательные переменные задают `vitest.config.e2e.ts` и контейнер. `TEST_DATABASE_URL` больше не используется.
 
-E2E-тест счётчика лимита входа (`test/redis-counter.e2e-spec.ts`) ходит в настоящий Redis. В CI для него поднят service `redis`; локально для полного прогона подними Redis:
+E2E-тесты, которым нужен настоящий Redis (`test/redis-counter.e2e-spec.ts` и тесты BullMQ `test/worker.e2e-spec.ts`), ходят в него напрямую. В CI для них поднят service `redis`; локально для полного прогона подними Redis:
 
 ```bash
 docker compose up -d --wait redis
 pnpm --filter server test:e2e
 ```
 
-Без Redis этот один тест упадёт, остальные e2e пройдут. `pnpm test` — unit-тесты, контейнер не поднимает.
+Без Redis эти тесты упадут, остальные e2e пройдут. `pnpm test` — unit-тесты, Redis и контейнер не поднимает.
 
 Если Docker не запущен, e2e упадут с ошибкой подключения к Docker. На Windows проверь, что Docker Desktop запущен; при `permission denied ... npipe` перезапусти Docker Desktop. Первый прогон дольше: скачиваются образы Postgres и testcontainers. Посмотреть оставшиеся контейнеры можно командой `docker ps --filter label=org.testcontainers=true`.
 
@@ -65,7 +65,7 @@ pnpm --filter server test:e2e
 ```bash
 pnpm --filter server dev:api      # REST и Swagger
 pnpm --filter server dev:collab   # WebSocket (пока только /health и /metrics)
-pnpm --filter server dev:worker   # фоновые задачи (пока только /health и /metrics)
+pnpm --filter server dev:worker   # воркер BullMQ (пока без боевых процессоров; /health и /metrics)
 ```
 
 `dev` = `dev:api`: фронту в разработке нужен только REST. В проде образ один, а роль задаёт команда запуска — `node dist/main.api.js`, `node dist/main.collab.js`, `node dist/main.worker.js`.
@@ -108,15 +108,22 @@ docker run --rm --network fanera_default \
 ## Как устроено
 
 - `src/main.api.ts`, `src/main.collab.ts`, `src/main.worker.ts` — точки входа трёх ролей. Всё общее — в `src/bootstrap.ts` (`startEntryPoint`): логгер, shutdown hooks, порт из конфига, одна строка в лог.
-- `src/app/*.module.ts` — корневой модуль роли: `ApiModule` подключает фичи, `CollabModule` и `WorkerModule` пока только ядро.
+- `src/app/*.module.ts` — корневой модуль роли: `ApiModule` подключает фичи, `CollabModule` пока только ядро, `WorkerModule` — ядро и инфраструктуру BullMQ.
 - `src/core/core.module.ts` — общая часть всех ролей: конфиг из Zod, `/health`, `/metrics`.
 - `src/configure-app.ts` — всё, что настраивается на уровне приложения: префикс `/api`, helmet, CORS, глобальная валидация и Swagger. Его же вызывают e2e-тесты, поэтому новые глобальные настройки добавляются сюда, а не в точку входа.
 - `src/config/env.schema.ts` — Zod-схема переменных окружения. Проверяется при старте: с некорректным `.env` ни одна роль не запустится и напишет, что не так.
 - `src/common/` — сквозные вещи, не принадлежащие фичам: `filters/` (ошибки HTTP → `Problem`), `pipes/` (Zod-валидация входных данных) и `openapi/` (общая настройка и декораторы Swagger).
-- `src/infra/` — подключения к внешним сервисам: `prisma/` (`PrismaService`, Postgres через Prisma), `redis/` (`ioredis`), `metrics/` (`/metrics`: пока заглушка, prom-client подключим в T3-05), `logger.ts` (JSON при `NODE_ENV=production`, текст локально; секреты маскируются).
+- `src/infra/` — подключения к внешним сервисам: `prisma/` (`PrismaService`, Postgres через Prisma), `redis/` (`ioredis`), `bullmq/` (общий Redis-коннект, реестр очередей и правила jobId; процессоры подключаются только в worker-роли), `metrics/` (`/metrics`: пока заглушка, prom-client подключим в T3-05), `logger.ts` (JSON при `NODE_ENV=production`, текст локально; секреты маскируются).
 - `prisma/` — схема БД (`schema.prisma`), миграции и seed. `prisma7.config.ts` — настройки Prisma CLI.
 - `src/generated/prisma/` — сгенерированный клиент Prisma, в git не хранится.
 - `src/health/` — `GET /health`: пингует Postgres и Redis с таймаутом 2 с; `200` — всё доступно, `503` — нет.
+
+### BullMQ
+
+- Очереди и их политики перечислены в `src/infra/bullmq/queue.registry.ts`. Имя очереди — ключ реестра; там же лежат `defaultJobOptions`, `concurrency`, `limiter`, правило дедупликации и префикс `jobId`. `QueueModule` регистрирует очереди и экспортирует `BullModule` для `@InjectQueue`.
+- Процессоры (`@Processor` + `WorkerHost`) подключаются только в модулях, которые импортирует `WorkerModule`. Роль `api` может ставить задачи через очередь, но не должна запускать процессоры.
+- `jobId` собирает `buildJobId`: части разделяются дефисом, двоеточие запрещено. Для `compaction` используется `deduplication`, для `maintenance` — id Job Scheduler. Не задавайте фиксированный `jobId` в шаблоне расписания: у каждой созданной задачи должен быть свой id.
+- Периодические задачи — Job Scheduler BullMQ 6 (`upsertJobScheduler`), а не старый repeatable API. У расписания стабильный id; его регистрация при старте worker идемпотентна. E2E проверяет, что расписание переживает рестарт и не дублируется на двух инстансах, а graceful shutdown дожидается активной задачи. Отдельный процесс `QueueScheduler` не нужен. Боевые расписания появятся вместе с реальными maintenance-обработчиками.
 
 ## База данных (Prisma)
 

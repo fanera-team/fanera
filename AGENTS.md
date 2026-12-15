@@ -103,8 +103,8 @@ Fanera — командный проект курса Ulbi TV (3 поток). Ц
 
 #### Бэкенд (`apps/server`)
 
-- Сейчас есть: NestJS 12 (ESM, Express), Zod для валидации и конфига, Swagger, Vitest, oxlint, Prisma 7 + Postgres (схема `core`), Redis (`ioredis`).
-- В плане: схема `collab`, BullMQ, socket.io + Yjs, S3 (SeaweedFS).
+- Сейчас есть: NestJS 12 (ESM, Express), Zod для валидации и конфига, Swagger, Vitest, oxlint, Prisma 7 + Postgres (схема `core`), Redis (`ioredis`), инфраструктура BullMQ (общий Redis-коннект и реестр очередей; процессоры подключаются только в роли `worker`).
+- В плане: схема `collab`, боевые процессоры очередей, socket.io + Yjs, S3 (SeaweedFS).
 
 #### Общее (`packages/*`)
 
