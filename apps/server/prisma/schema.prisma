@@ -228,7 +228,7 @@ model BoardDocument {
   elementCount    Int       @default(0) @map("element_count")
   // Размер документа используется для лимита и метрик.
   sizeBytes       Int       @default(0) @map("size_bytes")
-  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@map("board_documents")
   @@schema("collab")
