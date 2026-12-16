@@ -16,7 +16,8 @@ pnpm dev:server
 
 После запуска:
 
-- healthcheck — http://localhost:3001/health;
+- healthcheck API — http://localhost:3001/health;
+- healthcheck collab — http://localhost:3002/health;
 - Swagger UI — http://localhost:3001/api/docs;
 - OpenAPI JSON — http://localhost:3001/api/docs/openapi.json;
 - метрики Prometheus — http://localhost:3001/metrics (`/api` на них не распространяется; пока это заглушка: адрес есть, серий нет).
@@ -63,12 +64,12 @@ pnpm --filter server test:e2e
 Один код, три процесса ([architecture §2](../../docs/system-design/architecture/README.md#2-один-код--три-роли-запуска-модульный-монолит)): роль выбирается точкой входа.
 
 ```bash
-pnpm --filter server dev:api      # REST и Swagger
-pnpm --filter server dev:collab   # WebSocket (пока только /health и /metrics)
+pnpm --filter server dev:api      # REST и Swagger (3001)
+pnpm --filter server dev:collab   # WebSocket-шлюз /collab (3002)
 pnpm --filter server dev:worker   # фоновые задачи (пока только /health и /metrics)
 ```
 
-`dev` = `dev:api`: фронту в разработке нужен только REST. В проде образ один, а роль задаёт команда запуска — `node dist/main.api.js`, `node dist/main.collab.js`, `node dist/main.worker.js`.
+`dev` запускает `dev:api` и `dev:collab` параллельно: для разработки нужны и REST, и WebSocket. `worker` запускается отдельно, пока у него нет фоновых задач. В проде образ один, а роль задаёт команда запуска — `node dist/main.api.js`, `node dist/main.collab.js`, `node dist/main.worker.js`.
 
 ### Docker-образ
 
@@ -108,7 +109,7 @@ docker run --rm --network fanera_default \
 ## Как устроено
 
 - `src/main.api.ts`, `src/main.collab.ts`, `src/main.worker.ts` — точки входа трёх ролей. Всё общее — в `src/bootstrap.ts` (`startEntryPoint`): логгер, shutdown hooks, порт из конфига, одна строка в лог.
-- `src/app/*.module.ts` — корневой модуль роли: `ApiModule` подключает фичи, `CollabModule` и `WorkerModule` пока только ядро.
+- `src/app/*.module.ts` — корневой модуль роли: `ApiModule` подключает фичи, `CollabAppModule` — ядро и фичу `src/collab`, `WorkerModule` пока только ядро.
 - `src/core/core.module.ts` — общая часть всех ролей: конфиг из Zod, `/health`, `/metrics`.
 - `src/configure-app.ts` — всё, что настраивается на уровне приложения: префикс `/api`, helmet, CORS, глобальная валидация и Swagger. Его же вызывают e2e-тесты, поэтому новые глобальные настройки добавляются сюда, а не в точку входа.
 - `src/config/env.schema.ts` — Zod-схема переменных окружения. Проверяется при старте: с некорректным `.env` ни одна роль не запустится и напишет, что не так.

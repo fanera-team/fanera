@@ -15,7 +15,7 @@ import {
 import { PermissionService } from './permission.service.js';
 import {
   ACCESS_SCOPES,
-  RequireRole,
+  readRoleRequirements,
   type AccessScope,
 } from './require-role.decorator.js';
 import { hasRoleAtLeast } from './role-hierarchy.js';
@@ -41,10 +41,7 @@ export class PermissionGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     // Класс задаёт требования по умолчанию, метод переопределяет их по scope.
-    const requirements = this.reflector.getAllAndMerge(RequireRole, [
-      context.getClass(),
-      context.getHandler(),
-    ]);
+    const requirements = readRoleRequirements(this.reflector, context);
 
     if (Object.keys(requirements).length === 0) return true;
 

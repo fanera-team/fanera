@@ -65,7 +65,7 @@ src/
   users/
   workspaces/
   boards/          # каталог, CRUD, корзина, поиск
-  access/          # PermissionService: итоговая роль = max(ws, board, links). HTTP-guard — сейчас; кэш, perm:changed и WS-проверки — T2-06/T2-12
+  access/          # PermissionService: итоговая роль = max(ws, board, links). HTTP-guard и WS-проверки через @RequireRole — сейчас; кэш и пересчёт при perm:changed — T2-12
   sharing/         # board_members, ссылки-приглашения
   collab/          # gateway, документы в памяти, запись лога правок, awareness
   history/         # версии, восстановление
