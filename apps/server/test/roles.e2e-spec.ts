@@ -43,7 +43,9 @@ describe('Роли collab и worker (e2e)', () => {
         const health = await request(app.getHttpServer())
           .get('/health')
           .expect(200);
-        expect(health.body, `${name}: /health`).toMatchObject({ status: 'ok' });
+        expect(health.body, `${name}: /healthy`).toMatchObject({
+          status: 'ok',
+        });
 
         const metrics = await request(app.getHttpServer())
           .get('/metrics')
