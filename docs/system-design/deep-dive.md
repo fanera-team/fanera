@@ -39,8 +39,7 @@ export class CollabGateway {
     private readonly limits: SocketRateLimiter,
   ) {}
 
-  @UseGuards(WsBoardRoleGuard)                 // роль из socket.data.role ≥ editor, иначе FORBIDDEN
-  @RequireRole({ board: 'editor' })           // WS-guard берёт boardId из socket.data
+  @RequireRole({ board: 'editor' })           // глобальный WsBoardRoleInterceptor: socket.data.role ≥ editor, иначе ack FORBIDDEN
   @SubscribeMessage('doc:update')
   async onUpdate(@ConnectedSocket() s: Socket, @MessageBody() { update }: { update: Uint8Array }) {
     if (!this.limits.take(s, 'doc', 30)) return { ok: false, code: 'RATE_LIMITED' };
@@ -63,8 +62,8 @@ export class CollabGateway {
 
     s.to(`board:${boardId}`).emit('doc:update', { update }); // остальным; на других инстансах — через Redis adapter
     this.docs.publishToPeers(boardId, update);               // серверным Y.Doc на других инстансах
-    const n = this.buffer.add(boardId, update, s);           // в БД — пачкой; n — номер правки на этом сокете.
-                                                             // После коммита пачки сокет получит doc:saved {upTo: n} (Р-32)
+    const n = this.buffer.add(boardId, update, s);           // в БД — пачкой; n — номер «всё, что сейчас в памяти»
+                                                             // (сквозной счётчик документа). После коммита пачки сокет получит doc:saved {upTo: n} (Р-32)
     if (verdict.repair) {                                    // сервер чинит своей правкой, её получают все, включая автора.
       // Тот же путь, что у правки клиента: рассылка всей комнате + collab:doc:{boardId} + буфер записи
       // (иначе после перезагрузки из board_updates невалидный элемент вернётся)
@@ -249,7 +248,7 @@ function restoreTo(current: Y.Doc, versionUpdate: Uint8Array, origin = 'restore'
 ТЗ: «проверка прав доступа не только в HTTP запросах, но и в websocket событиях».
 
 1. **Handshake:** JWT → `userId`; `PermissionService.getRole(userId, boardId)` → `socket.data.role`; `none` → отказ. Сокет вступает в комнаты `board:{boardId}`, `user:{userId}` и `board:{boardId}:user:{userId}` (последняя — для точечного отключения).
-2. **Каждое пишущее событие:** guard сверяет `socket.data.role` с требуемой ролью (`doc:update` → editor). **Не доверяем ничему от клиента:** роль никогда не приходит в payload.
+2. **Каждое пишущее событие:** требуемая роль объявляется на обработчике `@RequireRole({ board: 'editor' })`; глобальный `WsBoardRoleInterceptor` в роли collab сверяет её с `socket.data.role` и при нехватке возвращает в ack `{ ok: false, code: 'FORBIDDEN' }`. Это interceptor, а не Nest-guard: guard бросает `WsException`, и клиент получает событие `exception`, а не ack, которого ждёт очередь правок. **Не доверяем ничему от клиента:** роль никогда не приходит в payload.
 3. **Изменение прав на лету:**
    - `api` после коммита публикует `perm:changed {boardId, userId}`;
    - collab-инстансы пересчитывают роль сокетов этого пользователя **на этой доске**: понижение → `board:permission-changed`, отзыв → `board:kicked` + отключение.

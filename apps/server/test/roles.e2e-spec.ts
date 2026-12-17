@@ -2,7 +2,7 @@ import { type INestApplication, type Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { CollabModule } from '../src/app/collab.module.js';
+import { CollabAppModule } from '../src/app/collab.module.js';
 import { WorkerModule } from '../src/app/worker.module.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
@@ -13,7 +13,7 @@ const prisma = { ping: vi.fn<() => Promise<void>>() };
 const redis = { ping: vi.fn<() => Promise<void>>() };
 
 const roles = [
-  { name: 'collab', module: CollabModule },
+  { name: 'collab', module: CollabAppModule },
   { name: 'worker', module: WorkerModule },
 ];
 

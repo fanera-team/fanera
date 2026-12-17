@@ -5,11 +5,11 @@ import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { AccessTokenGuard } from '../../auth/tokens/access-token.guard.js';
+import { AccessTokenGuard } from '../../auth/http/access-token.guard.js';
 import { AccessTokenService } from '../../auth/tokens/access-token.service.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { configureApp } from '../../configure-app.js';
-import { PermissionGuard } from '../permission.guard.js';
+import { PermissionGuard } from '../http/permission.guard.js';
 import { PermissionService } from '../permission.service.js';
 import { RequireRole } from '../require-role.decorator.js';
 

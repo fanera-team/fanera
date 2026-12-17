@@ -169,7 +169,7 @@ export class WorkspacesController {
   @ApiOperation({
     summary: 'Исключить участника (owner) или выйти самому',
     description:
-      'сокеты участника отключаются от досок воркспейса (`board:kicked`)',
+      'событие `board:kicked` пока не отправляется: realtime-слой ещё не реализован',
   })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiNoContentResponse()

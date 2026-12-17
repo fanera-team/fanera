@@ -7,7 +7,7 @@ import type { App } from 'supertest/types.js';
 import { configureApp } from '../../../configure-app.js';
 import { MeController } from '../../../users/me.controller.js';
 import { UsersService } from '../../../users/users.service.js';
-import { AccessTokenGuard } from '../../tokens/access-token.guard.js';
+import { AccessTokenGuard } from '../../http/access-token.guard.js';
 import { AccessTokenService } from '../../tokens/access-token.service.js';
 import {
   CurrentUser,
