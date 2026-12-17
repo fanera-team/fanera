@@ -4,8 +4,8 @@ import { TokensModule } from '../auth/tokens/tokens.module.js';
 import { BoardDocumentsService } from './board-documents.service.js';
 import { CollabHandshakeService } from './collab-handshake.service.js';
 import { CollabGateway } from './collab.gateway.js';
-import { PrismaService } from '../infra/prisma/prisma.service.js';
 import { CollabRepository } from './collab.repository.js';
+import { PrismaModule } from '../infra/prisma/prisma.module.js';
 
 /**
  * Фича collab: WS-шлюз, проверка handshake и Y.Doc в памяти.
@@ -13,7 +13,7 @@ import { CollabRepository } from './collab.repository.js';
  * access-токены — из TokensModule.
  */
 @Module({
-  imports: [AccessModule, TokensModule, PrismaService],
+  imports: [AccessModule, TokensModule, PrismaModule],
   providers: [
     CollabGateway,
     CollabRepository,
