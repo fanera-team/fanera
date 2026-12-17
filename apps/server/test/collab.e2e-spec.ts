@@ -308,6 +308,36 @@ describe('Collab-шлюз (e2e)', () => {
     }
   });
 
+  it('boardId в другом регистре попадает в ту же комнату и тот же документ', async () => {
+    const editor = await createUser('Editor');
+    const viewer = await createUser('Viewer');
+    const { board } = await createBoardWithMembers([
+      { userId: editor.id, role: 'editor' },
+      { userId: viewer.id, role: 'viewer' },
+    ]);
+    const editorSocket = await connect({
+      token: editor.token,
+      boardId: board.id,
+    });
+    const viewerSocket = await connect({
+      token: viewer.token,
+      boardId: board.id.toUpperCase(),
+    });
+
+    const toViewer = nextDocUpdate(viewerSocket);
+    await expect(
+      docUpdate(editorSocket, stickerUpdate('case')),
+    ).resolves.toEqual({
+      ok: true,
+      n: 1,
+    });
+
+    const broadcast = await toViewer;
+    const clientDoc = new Y.Doc();
+    Y.applyUpdate(clientDoc, broadcast.update);
+    expect(clientDoc.getMap('board').get('sticker')).toBe('case');
+  });
+
   it('sync:step1 доступен viewer и возвращает содержимое вместе с номером', async () => {
     const editor = await createUser('Editor');
     const viewer = await createUser('Viewer');

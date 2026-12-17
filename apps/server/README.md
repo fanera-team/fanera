@@ -69,7 +69,7 @@ pnpm --filter server dev:collab   # WebSocket-шлюз /collab (3002)
 pnpm --filter server dev:worker   # фоновые задачи (пока только /health и /metrics)
 ```
 
-`dev` запускает `dev:api` и `dev:collab` параллельно: для разработки нужны и REST, и WebSocket. `worker` запускается отдельно, пока у него нет фоновых задач. В проде образ один, а роль задаёт команда запуска — `node dist/main.api.js`, `node dist/main.collab.js`, `node dist/main.worker.js`.
+`dev` запускает `dev:api` и `dev:collab` параллельно: для разработки нужны и REST, и WebSocket. `worker` запускается отдельно, пока у него нет фоновых задач. `deleteOutDir` в `nest-cli.json` выключен: оба watcher'а пишут в общий `dist`, и удаление каталога при старте одного удаляло бы уже собранный выход другого. В проде образ один, а роль задаёт команда запуска — `node dist/main.api.js`, `node dist/main.collab.js`, `node dist/main.worker.js`.
 
 ### Docker-образ
 

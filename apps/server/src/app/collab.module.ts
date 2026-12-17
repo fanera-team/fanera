@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AccessModule } from '../access/access.module.js';
-import { WsBoardRoleInterceptor } from '../access/ws-board-role.interceptor.js';
+import { WsBoardRoleInterceptor } from '../access/ws/ws-board-role.interceptor.js';
 import { CoreModule } from '../core/core.module.js';
 import { CollabModule } from '../collab/collab.module.js';
 

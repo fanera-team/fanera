@@ -67,6 +67,20 @@ describe('CollabHandshakeService', () => {
     expect(permissions.getRole).toHaveBeenCalledWith(userId, boardId);
   });
 
+  it('приводит boardId к каноническому виду, чтобы комната и Y.Doc были общими', async () => {
+    const userId = randomUUID();
+    const boardId = randomUUID();
+    tokens.verify.mockResolvedValue(userId);
+    permissions.getRole.mockResolvedValue('editor');
+
+    await expect(
+      handshake.authenticate(
+        request({ query: { boardId: boardId.toUpperCase() } }),
+      ),
+    ).resolves.toEqual({ userId, boardId, role: 'editor' });
+    expect(permissions.getRole).toHaveBeenCalledWith(userId, boardId);
+  });
+
   it('отклоняет чужой Origin до проверки токена', async () => {
     await expectCode(
       request({ headers: { origin: 'https://evil.example' } }),

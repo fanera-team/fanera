@@ -7,8 +7,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { type Observable, of } from 'rxjs';
-import { readRoleRequirements } from './require-role.decorator.js';
-import { hasRoleAtLeast } from './role-hierarchy.js';
+import { readRoleRequirements } from '../require-role.decorator.js';
+import { hasRoleAtLeast } from '../role-hierarchy.js';
 
 /** Минимум, который нужен от сокета: роль, посчитанная на handshake. */
 type WsSocketWithRole = {

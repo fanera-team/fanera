@@ -62,8 +62,8 @@ export class CollabGateway {
 
     s.to(`board:${boardId}`).emit('doc:update', { update }); // остальным; на других инстансах — через Redis adapter
     this.docs.publishToPeers(boardId, update);               // серверным Y.Doc на других инстансах
-    const n = this.buffer.add(boardId, update, s);           // в БД — пачкой; n — номер правки на этом сокете.
-                                                             // После коммита пачки сокет получит doc:saved {upTo: n} (Р-32)
+    const n = this.buffer.add(boardId, update, s);           // в БД — пачкой; n — номер «всё, что сейчас в памяти»
+                                                             // (сквозной счётчик документа). После коммита пачки сокет получит doc:saved {upTo: n} (Р-32)
     if (verdict.repair) {                                    // сервер чинит своей правкой, её получают все, включая автора.
       // Тот же путь, что у правки клиента: рассылка всей комнате + collab:doc:{boardId} + буфер записи
       // (иначе после перезагрузки из board_updates невалидный элемент вернётся)

@@ -11,15 +11,15 @@ import type { Request } from 'express';
 import {
   requireAuthenticatedUser,
   type RequestWithUser,
-} from '../common/authenticated-user.js';
-import { PermissionService } from './permission.service.js';
+} from '../../common/authenticated-user.js';
+import { PermissionService } from '../permission.service.js';
 import {
   ACCESS_SCOPES,
   readRoleRequirements,
   type AccessScope,
-} from './require-role.decorator.js';
-import { hasRoleAtLeast } from './role-hierarchy.js';
-import { parseUuidField } from '../common/parse-uuid.js';
+} from '../require-role.decorator.js';
+import { hasRoleAtLeast } from '../role-hierarchy.js';
+import { parseUuidField } from '../../common/parse-uuid.js';
 
 /**
  * Через PermissionService проверяет, хватает ли пользователю роли из @RequireRole.

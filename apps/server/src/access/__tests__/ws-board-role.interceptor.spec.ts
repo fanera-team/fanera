@@ -3,7 +3,7 @@ import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { firstValueFrom, of } from 'rxjs';
 import { RequireRole } from '../require-role.decorator.js';
-import { WsBoardRoleInterceptor } from '../ws-board-role.interceptor.js';
+import { WsBoardRoleInterceptor } from '../ws/ws-board-role.interceptor.js';
 
 class EventHandler {
   @RequireRole({ board: 'editor' })
