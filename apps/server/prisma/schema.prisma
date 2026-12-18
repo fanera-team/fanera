@@ -237,6 +237,8 @@ model BoardDocument {
 // Горячий журнал обновлений Yjs до их включения в board_documents.
 // seq адресует строки для компакции; порядок применения определяется CRDT,
 // поэтому для загрузки документа нельзя выбирать строки только по seq > N.
+// Таблица партиционирована, поэтому для Prisma Migrate она внешняя
+// (prisma7.config.ts, tables.external) и меняется только SQL-миграцией.
 model BoardUpdate {
     boardId    String                 @map("board_id") @db.Uuid
     seq        BigInt                 @default(autoincrement()) @db.BigInt
