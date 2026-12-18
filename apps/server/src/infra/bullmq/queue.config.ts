@@ -10,7 +10,7 @@ export const queueConfig = BullModule.forRootAsync({
   // тип в дженерике для подсказок по ключам
   useFactory: (config: ConfigService<Env, true>) => ({
     connection: {
-      url: config.get('REDIS_URL', { infer: true }),
+      url: config.getOrThrow('REDIS_URL', { infer: true }),
     },
   }),
 });
