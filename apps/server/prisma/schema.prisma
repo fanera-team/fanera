@@ -11,8 +11,17 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  // Р-5: core — пользователи, доски, права; collab добавим с первой его таблицей
-  schemas  = ["core"]
+  schemas  = ["core", "collab"]
+}
+
+enum VersionKind {
+  auto
+  named
+  pre_restore
+  pre_ai
+
+  @@map("version_kind")
+  @@schema("collab")
 }
 
 enum Role {
@@ -172,14 +181,14 @@ model BoardMember {
 // В БД лежит только sha256 токена. expires_at закрывает новые входы,
 // revoked_at отзывает роль у всех, кто вошёл по ссылке (Р-42).
 model ShareLink {
-  id        String     @id @default(uuid(7)) @db.Uuid
-  boardId   String     @map("board_id") @db.Uuid
-  tokenHash Bytes      @unique @map("token_hash")
+  id        String    @id @default(uuid(7)) @db.Uuid
+  boardId   String    @map("board_id") @db.Uuid
+  tokenHash Bytes     @unique @map("token_hash")
   role      ShareRole
-  createdBy String     @map("created_by") @db.Uuid
-  expiresAt DateTime?  @map("expires_at") @db.Timestamptz
-  revokedAt DateTime?  @map("revoked_at") @db.Timestamptz
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  createdBy String    @map("created_by") @db.Uuid
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   board   Board             @relation(fields: [boardId], references: [id], onDelete: Cascade)
   creator User              @relation("ShareLinkCreatedBy", fields: [createdBy], references: [id])
@@ -199,11 +208,78 @@ model BoardLinkMember {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   link  ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
-  user  User           @relation("BoardLinkMemberUser", fields: [userId], references: [id])
-  board Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User      @relation("BoardLinkMemberUser", fields: [userId], references: [id])
+  board Board     @relation(fields: [boardId], references: [id], onDelete: Cascade)
 
   @@id([linkId, userId])
   @@index([boardId, userId])
   @@map("board_link_members")
   @@schema("core")
+}
+
+// Полный снимок Yjs-документа доски. board_id намеренно без FK на core.boards:
+// схемы разделены для будущего шардирования, удаление выполняет purge-джоба.
+model BoardDocument {
+  boardId         String    @id @map("board_id") @db.Uuid
+  state           Bytes
+  stateVector     Bytes     @map("state_vector")
+  // Время последней компакции нужно для метрики её отставания.
+  lastCompactedAt DateTime? @map("last_compacted_at") @db.Timestamptz
+  elementCount    Int       @default(0) @map("element_count")
+  // Размер документа используется для лимита и метрик.
+  sizeBytes       Int       @default(0) @map("size_bytes")
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("board_documents")
+  @@schema("collab")
+}
+
+// Горячий журнал обновлений Yjs до их включения в board_documents.
+// seq адресует строки для компакции; порядок применения определяется CRDT,
+// поэтому для загрузки документа нельзя выбирать строки только по seq > N.
+// Таблица партиционирована, поэтому для Prisma Migrate она внешняя
+// (prisma7.config.ts, tables.external) и меняется только SQL-миграцией.
+model BoardUpdate {
+  boardId    String                 @map("board_id") @db.Uuid
+  seq        BigInt                 @default(autoincrement()) @db.BigInt
+  update     Bytes
+  updateHash Bytes                  @map("update_hash")
+  // Инстанс collab нужен для отладки, user_ids — для аудита авторов пачки.
+  instanceId String                 @map("instance_id") @db.VarChar(50)
+  // Prisma не поддерживает nullable-массивы; поле остаётся в БД как uuid[].
+  userIds    Unsupported("uuid[]")? @map("user_ids")
+  createdAt  DateTime               @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([boardId, seq])
+  @@unique([boardId, updateHash])
+  @@map("board_updates")
+  @@schema("collab")
+}
+
+// Метаданные снимков доски, сами бинарные данные хранятся в S3.
+model BoardVersion {
+  id               String         @id @db.Uuid
+  boardId          String         @map("board_id") @db.Uuid
+  kind             VersionKind
+  name             String?        @db.VarChar(200)
+  snapshotKey      String         @map("snapshot_key")
+  sizeBytes        Int            @map("size_bytes")
+  elementCount     Int            @map("element_count")
+  createdBy        String?        @map("created_by") @db.Uuid
+  // Для pre_restore указывает версию, которую восстанавливали.
+  restoredFrom     String?        @map("restored_from") @db.Uuid
+  // Идемпотентность повторного запуска задачи восстановления.
+  restoreRequestId String?        @unique @map("restore_request_id") @db.Uuid
+  // Заполняется вместе с записью восстановления в board_updates.
+  restoreAppliedAt DateTime?      @map("restore_applied_at") @db.Timestamptz
+  // Именованные версии и версии перед восстановлением не прореживаются.
+  keepForever      Boolean        @default(false) @map("keep_forever")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  parent           BoardVersion?  @relation("VersionRestore", fields: [restoredFrom], references: [id])
+  restores         BoardVersion[] @relation("VersionRestore")
+
+  @@index([boardId, createdAt])
+  @@index([keepForever, createdAt])
+  @@map("board_versions")
+  @@schema("collab")
 }

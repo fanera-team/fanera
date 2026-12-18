@@ -96,4 +96,58 @@ describe('Database (e2e)', () => {
       prisma.user.create({ data: { email, name: 'Lower' } }),
     ).rejects.toMatchObject({ code: 'P2002' });
   });
+
+  it('board_updates партиционирован по board_id на 16 частей с агрессивным autovacuum', async () => {
+    const parent = await prisma.$queryRaw<
+      Array<{ relkind: string; partstrat: string }>
+    >`
+      SELECT c.relkind::text AS relkind, pt.partstrat::text AS partstrat
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_partitioned_table pt ON pt.partrelid = c.oid
+      WHERE n.nspname = 'collab' AND c.relname = 'board_updates'
+    `;
+
+    expect(parent).toEqual([{ relkind: 'p', partstrat: 'h' }]);
+
+    const partitions = await prisma.$queryRaw<
+      Array<{
+        name: string;
+        vacuumScaleFactor: number;
+        vacuumThreshold: number;
+        analyzeScaleFactor: number;
+        analyzeThreshold: number;
+      }>
+    >`
+      SELECT child.relname::text AS name,
+             (SELECT o.option_value::double precision
+              FROM pg_options_to_table(child.reloptions) o
+              WHERE o.option_name = 'autovacuum_vacuum_scale_factor') AS "vacuumScaleFactor",
+             (SELECT o.option_value::integer
+              FROM pg_options_to_table(child.reloptions) o
+              WHERE o.option_name = 'autovacuum_vacuum_threshold') AS "vacuumThreshold",
+             (SELECT o.option_value::double precision
+              FROM pg_options_to_table(child.reloptions) o
+              WHERE o.option_name = 'autovacuum_analyze_scale_factor') AS "analyzeScaleFactor",
+             (SELECT o.option_value::integer
+              FROM pg_options_to_table(child.reloptions) o
+              WHERE o.option_name = 'autovacuum_analyze_threshold') AS "analyzeThreshold"
+      FROM pg_inherits i
+      JOIN pg_class child ON child.oid = i.inhrelid
+      JOIN pg_class parent ON parent.oid = i.inhparent
+      JOIN pg_namespace n ON n.oid = parent.relnamespace
+      WHERE n.nspname = 'collab' AND parent.relname = 'board_updates'
+      ORDER BY child.relname
+    `;
+
+    expect(partitions).toHaveLength(16);
+    for (const partition of partitions) {
+      expect(partition).toMatchObject({
+        vacuumScaleFactor: 0,
+        vacuumThreshold: 50,
+        analyzeScaleFactor: 0,
+        analyzeThreshold: 50,
+      });
+    }
+  });
 });

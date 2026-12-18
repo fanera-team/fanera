@@ -14,4 +14,12 @@ export default defineConfig({
   datasource: {
     url: process.env['DATABASE_URL'],
   },
+  experimental: {
+    // board_updates партиционирована и меняется только сырыми SQL-миграциями:
+    // Prisma Migrate не умеет партиционирование и иначе может сломать таблицу.
+    externalTables: true,
+  },
+  tables: {
+    external: ['collab.board_updates'],
+  },
 });
