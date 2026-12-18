@@ -108,14 +108,38 @@ describe('Board route', () => {
   })
 
   it('opens the board from the boards page', async () => {
+    const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
+    const boardId = '2d6d7df4-bedf-4f4a-9a9b-5066672e6e90'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+        if (path === '/api/workspaces') return Response.json({ items: [] })
+        if (path === `/api/workspaces/${workspaceId}/boards`) {
+          return Response.json({
+            items: [
+              {
+                id: boardId,
+                title: 'Release plan',
+                owner: mockAuthResponse.user,
+                myRole: 'owner',
+                updatedAt: '2026-12-09T12:00:00Z',
+              },
+            ],
+            nextCursor: null,
+          })
+        }
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
     const user = userEvent.setup()
-    await router.navigate('/w/1')
+    await router.navigate(`/w/${workspaceId}`)
 
     renderApp()
 
-    await user.click(await screen.findByRole('button', { name: 'Open board' }))
+    await user.click(await screen.findByRole('button', { name: /^Release plan/ }))
 
-    expect(router.state.location.pathname).toBe('/b/demo')
+    expect(router.state.location.pathname).toBe(`/b/${boardId}`)
   })
 })
 

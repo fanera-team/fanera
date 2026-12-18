@@ -1,37 +1,195 @@
-import { render, screen } from '@testing-library/react'
+import type { BoardSummary, Workspace } from '@fanera/contracts'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { authQueryKey } from '@/features/auth'
+import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { routes } from '@/shared/config/routes'
 import { i18n } from '@/shared/lib/i18n'
 import { BoardsPage } from './BoardsPage'
 
-beforeAll(async () => {
-  await i18n.changeLanguage('ru')
-})
+const workspace = {
+  id: '2841e293-0869-456f-a9f1-633f7b6218d4',
+  name: 'Fanera Team',
+  myRole: 'editor',
+  createdAt: '2026-12-09T12:00:00Z',
+} satisfies Workspace
+
+const board = {
+  id: '2d6d7df4-bedf-4f4a-9a9b-5066672e6e90',
+  title: 'Release plan',
+  owner: mockAuthResponse.user,
+  myRole: 'owner',
+  updatedAt: '2026-12-09T12:00:00Z',
+} satisfies BoardSummary
+
+const boardsUrl = `/api/workspaces/${workspace.id}/boards`
+
+function mockBoardList(
+  respond: (url: string) => Response | Promise<Response>,
+  myRole: Workspace['myRole'] = workspace.myRole,
+) {
+  const fetchBoards = vi.fn(respond)
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/workspaces') return Response.json({ items: [{ ...workspace, myRole }] })
+    if (url === boardsUrl || url.startsWith(`${boardsUrl}?`)) return fetchBoards(url)
+    throw new Error(`Unexpected request: ${url}`)
+  })
+  return fetchBoards
+}
 
 function renderBoardsPage() {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData(authQueryKey, mockAuthResponse.user)
   const router = createMemoryRouter(
     [
       { path: routes.workspaceBoards, element: <BoardsPage /> },
       { path: routes.board, element: <div data-testid="board-page" /> },
     ],
-    { initialEntries: ['/w/1'] },
+    { initialEntries: [`/w/${workspace.id}`] },
   )
 
-  render(<RouterProvider router={router} />)
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
 
-  return router
+  return { router, queryClient }
 }
 
+beforeEach(async () => {
+  await i18n.changeLanguage('en')
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('BoardsPage', () => {
-  it('открывает доску по кнопке', async () => {
+  it.each(['owner', 'editor', 'viewer'] as const)(
+    'uses the workspace role %s to decide whether to offer board creation',
+    async (role) => {
+      mockBoardList(() => Response.json({ items: [board], nextCursor: null }), role)
+      renderBoardsPage()
+
+      expect(await screen.findByText(workspace.name)).toBeVisible()
+      expect(await screen.findByRole('button', { name: /^Release plan/ })).toBeVisible()
+      const trigger = screen.queryByRole('button', { name: 'Create board' })
+      if (role === 'viewer') expect(trigger).not.toBeInTheDocument()
+      else expect(trigger).toBeVisible()
+    },
+  )
+
+  it.each(['owner', 'editor', 'viewer'] as const)(
+    'uses the board role %s to decide whether to offer renaming',
+    async (role) => {
+      const workspaceRole = role === 'viewer' ? 'owner' : 'viewer'
+      mockBoardList(
+        () => Response.json({ items: [{ ...board, myRole: role }], nextCursor: null }),
+        workspaceRole,
+      )
+      renderBoardsPage()
+
+      expect(await screen.findByRole('button', { name: /^Release plan/ })).toBeVisible()
+      const menu = screen.queryByRole('button', { name: 'Actions for Release plan' })
+      if (role === 'viewer') expect(menu).not.toBeInTheDocument()
+      else expect(menu).toBeVisible()
+    },
+  )
+
+  it('opens the selected board from a directly opened workspace', async () => {
+    const fetchBoards = mockBoardList(() => Response.json({ items: [board], nextCursor: null }))
     const user = userEvent.setup()
-    const router = renderBoardsPage()
+    const { router } = renderBoardsPage()
 
-    await user.click(screen.getByRole('button', { name: 'Открыть доску' }))
+    expect(await screen.findByRole('heading', { name: 'Boards' })).toBeVisible()
+    expect(await screen.findByText(/All boards in the “Fanera Team” workspace/)).toBeVisible()
+    const breadcrumb = screen.getByRole('navigation', { name: 'Board catalog navigation' })
+    expect(within(breadcrumb).getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
+      'href',
+      '/workspaces',
+    )
+    expect(within(breadcrumb).getByText(workspace.name)).toHaveAttribute('aria-current', 'page')
 
-    expect(await screen.findByTestId('board-page')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/b/demo')
+    const row = await screen.findByRole('button', { name: /^Release plan/ })
+    expect(within(row).getByText('Owner')).toBeVisible()
+    expect(within(row).getByText(mockAuthResponse.user.name)).toBeVisible()
+    expect(within(row).getByText(/^Updated /)).toHaveAttribute('datetime', board.updatedAt)
+    await user.click(row)
+
+    expect(router.state.location.pathname).toBe(`/b/${board.id}`)
+    expect(fetchBoards).toHaveBeenCalledExactlyOnceWith(boardsUrl)
+  })
+
+  it('shows loading while the request is pending', () => {
+    mockBoardList(() => new Promise<Response>(() => {}))
+    renderBoardsPage()
+
+    expect(screen.getByRole('status', { name: 'Loading boards' })).toBeVisible()
+  })
+
+  it('shows the empty catalog after a successful response with no boards', async () => {
+    mockBoardList(() => Response.json({ items: [], nextCursor: null }))
+    renderBoardsPage()
+
+    expect(await screen.findByText('There are no boards in this workspace yet')).toBeVisible()
+  })
+
+  it('uses the server cursor and keeps the first page visible', async () => {
+    const cursor = 'cursor+with/slash='
+    const nextBoard = { ...board, id: workspace.id, title: 'Workshop' }
+    const fetchBoards = mockBoardList((url) =>
+      url === boardsUrl
+        ? Response.json({ items: [board], nextCursor: cursor })
+        : Response.json({ items: [nextBoard], nextCursor: null }),
+    )
+    const user = userEvent.setup()
+    renderBoardsPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Load more' }))
+
+    expect(fetchBoards).toHaveBeenNthCalledWith(2, `${boardsUrl}?cursor=cursor%2Bwith%2Fslash%3D`)
+    expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Release plan/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+  })
+
+  it('shows a single message for missing workspace or access', async () => {
+    mockBoardList(() => new Response(null, { status: 404 }))
+    renderBoardsPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not found, or you do not have access.',
+    )
+  })
+
+  it('allows the user to retry after an invalid list response', async () => {
+    const fetchBoards = mockBoardList(() => Response.json({ items: [board], nextCursor: null }))
+    fetchBoards.mockImplementationOnce(() => Response.json({ items: [board] }))
+    const user = userEvent.setup()
+    renderBoardsPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load boards')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('button', { name: /^Release plan/ })).toBeVisible()
+    expect(fetchBoards).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not expose the cached boards of a different account', async () => {
+    const fetchBoards = mockBoardList(() => new Promise<Response>(() => {}))
+    fetchBoards.mockImplementationOnce(() => Response.json({ items: [board], nextCursor: null }))
+    const { queryClient } = renderBoardsPage()
+
+    expect(await screen.findByRole('button', { name: /^Release plan/ })).toBeVisible()
+    await act(async () => {
+      queryClient.setQueryData(authQueryKey, { ...mockAuthResponse.user, id: workspace.id })
+    })
+
+    expect(await screen.findByRole('status', { name: 'Loading boards' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Release plan/ })).not.toBeInTheDocument()
   })
 })
