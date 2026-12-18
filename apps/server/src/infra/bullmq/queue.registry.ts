@@ -1,5 +1,5 @@
 import { availableParallelism } from 'node:os';
-import type { DefaultJobOptions } from 'bullmq';
+import type { DefaultJobOptions, RateLimiterOptions } from 'bullmq';
 
 /**
  * Описание очереди.
@@ -28,10 +28,7 @@ interface QueueDefinitionBase {
    * Ограничение частоты обработки для Worker этой очереди (не более `max`
    * джоб за `duration` мс). Тоже опция Worker, а не defaultJobOptions.
    */
-  limiter?: {
-    max: number;
-    duration: number;
-  };
+  limiter?: RateLimiterOptions;
 }
 
 /**
