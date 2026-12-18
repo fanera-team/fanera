@@ -1,6 +1,17 @@
 import { availableParallelism } from 'node:os';
 import type { DefaultJobOptions, RateLimiterOptions } from 'bullmq';
 
+// BullMQ измеряет age в секундах.
+const DAY = 24 * 60 * 60;
+
+/**
+ * Временная политика хранения упавших джоб для всех очередей: пока у
+ * очередей нет процессоров, значение не из чего выводить. Когда появится
+ * процессор или продюсер очереди, пересмотрите это значение и поправьте
+ * здесь. См. docs/system-design/database/redis.md#queue-bullmq.
+ */
+const provisionalRemoveOnFail = { count: 200, age: 7 * DAY };
+
 /**
  * Описание очереди.
  *
@@ -9,9 +20,9 @@ import type { DefaultJobOptions, RateLimiterOptions } from 'bullmq';
  */
 interface QueueDefinitionBase {
   /**
-   * Опции джоб по умолчанию для этой очереди: `removeOnComplete`, `attempts`,
-   * `backoff`. BullMQ применяет их при добавлении джоб; отдельная джоб
-   * может переопределить их в своих опциях.
+   * Опции джоб по умолчанию для этой очереди: `removeOnComplete`,
+   * `removeOnFail`, `attempts`, `backoff`. BullMQ применяет их при добавлении
+   * джоб; отдельная джоб может переопределить их в своих опциях.
    *
    * `attempts` — общее число попыток. BullMQ повторяет любую выброшенную
    * ошибку, поэтому правило «только 429/5xx/таймаут» задаёт процессор
@@ -54,6 +65,7 @@ export const queueRegistry = {
   ai: {
     defaultJobOptions: {
       removeOnComplete: { count: 1000 },
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 2,
       backoff: { type: 'exponential', delay: 2000 },
     },
@@ -64,6 +76,7 @@ export const queueRegistry = {
   images: {
     defaultJobOptions: {
       removeOnComplete: { count: 1000 },
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 3,
     },
     // sharp — CPU-bound; берём число ядер, доступных процессу
@@ -74,6 +87,7 @@ export const queueRegistry = {
   compaction: {
     defaultJobOptions: {
       removeOnComplete: true,
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 5,
     },
     concurrency: 4,
@@ -82,6 +96,7 @@ export const queueRegistry = {
   versions: {
     defaultJobOptions: {
       removeOnComplete: { count: 1000 },
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 5,
     },
     concurrency: 4,
@@ -91,6 +106,7 @@ export const queueRegistry = {
   'board-copy': {
     defaultJobOptions: {
       removeOnComplete: { count: 1000 },
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 3,
     },
     concurrency: 2,
@@ -100,6 +116,7 @@ export const queueRegistry = {
   restore: {
     defaultJobOptions: {
       removeOnComplete: { count: 1000 },
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 3,
     },
     concurrency: 4,
@@ -109,6 +126,7 @@ export const queueRegistry = {
   notifications: {
     defaultJobOptions: {
       removeOnComplete: { count: 1000 },
+      removeOnFail: provisionalRemoveOnFail,
       attempts: 5,
     },
     concurrency: 4,
@@ -119,6 +137,7 @@ export const queueRegistry = {
   maintenance: {
     defaultJobOptions: {
       removeOnComplete: 1,
+      removeOnFail: provisionalRemoveOnFail,
     },
     concurrency: 1,
     deduplication: 'none',

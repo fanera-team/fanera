@@ -120,7 +120,7 @@ docker run --rm --network fanera_default \
 
 ### BullMQ
 
-- Очереди и их политики перечислены в `src/infra/bullmq/queue.registry.ts`. Имя очереди — ключ реестра; там же лежат `defaultJobOptions`, `concurrency`, `limiter`, правило дедупликации и префикс `jobId`. `QueueModule` регистрирует очереди и экспортирует `BullModule` для `@InjectQueue`.
+- Очереди и их политики перечислены в `src/infra/bullmq/queue.registry.ts`. Имя очереди — ключ реестра; там же лежат `defaultJobOptions`, `concurrency`, `limiter`, правило дедупликации и префикс `jobId`. `QueueModule` регистрирует очереди и экспортирует `BullModule` для `@InjectQueue`. `removeOnFail` пока общая временная заглушка для всех очередей — пересмотрите её, когда появится процессор или продюсер очереди (см. [redis.md](../../docs/system-design/database/redis.md#queue-bullmq)).
 - Процессоры (`@Processor` + `WorkerHost`) подключаются только в модулях, которые импортирует `WorkerModule`. Роль `api` может ставить задачи через очередь, но не должна запускать процессоры.
 - `jobId` собирает `buildJobId`: части разделяются дефисом, двоеточие запрещено. Для `compaction` используется `deduplication`, для `maintenance` — id Job Scheduler. Не задавайте фиксированный `jobId` в шаблоне расписания: у каждой созданной задачи должен быть свой id.
 - Периодические задачи — Job Scheduler BullMQ 6 (`upsertJobScheduler`), а не старый repeatable API. У расписания стабильный id; его регистрация при старте worker идемпотентна. E2E проверяет, что расписание переживает рестарт и не дублируется на двух инстансах, а graceful shutdown дожидается активной задачи. Отдельный процесс `QueueScheduler` не нужен. Боевые расписания появятся вместе с реальными maintenance-обработчиками.
