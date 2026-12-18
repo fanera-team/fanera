@@ -2,6 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../infra/prisma/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 
+// Prisma Bytes требует Uint8Array<ArrayBuffer>, а Yjs возвращает
+// Uint8Array<ArrayBufferLike>. На границе с БД копируем байты в ArrayBuffer.
+function toDbBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(bytes);
+}
+
 @Injectable()
 export class CollabRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -36,29 +42,32 @@ export class CollabRepository {
   async saveDocument(
     tx: Prisma.TransactionClient,
     boardId: string,
-    state: Uint8Array<ArrayBuffer>,
-    stateVector: Uint8Array<ArrayBuffer>,
+    state: Uint8Array,
+    stateVector: Uint8Array,
   ) {
+    const dbState = toDbBytes(state);
+    const dbStateVector = toDbBytes(stateVector);
+
     return tx.boardDocument.upsert({
       where: { boardId },
-      create: { boardId, state, stateVector },
-      update: { state, stateVector },
+      create: { boardId, state: dbState, stateVector: dbStateVector },
+      update: { state: dbState, stateVector: dbStateVector },
     });
   }
 
   // добавить пачку правок в журнал; позже компакция вольёт её в снапшот
   async insertUpdates(
     boardId: string,
-    update: Uint8Array<ArrayBuffer>,
+    update: Uint8Array,
     instanceId: string,
-    updateHash: Uint8Array<ArrayBuffer>,
+    updateHash: Uint8Array,
   ): Promise<boolean> {
     const { count } = await this.prisma.boardUpdate.createMany({
       data: {
         boardId,
         instanceId,
-        update,
-        updateHash,
+        update: toDbBytes(update),
+        updateHash: toDbBytes(updateHash),
       },
       skipDuplicates: true,
     });

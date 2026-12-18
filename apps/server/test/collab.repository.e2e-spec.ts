@@ -2,6 +2,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { createHash, randomUUID } from 'node:crypto';
+import * as Y from 'yjs';
 import { CollabRepository } from '../src/collab/collab.repository.js';
 import { CollabModule } from '../src/collab/collab.module.js';
 import { envSchema } from '../src/config/env.schema.js';
@@ -143,6 +144,25 @@ describe('CollabRepository (e2e)', () => {
     expect(hex(loaded.document?.stateVector)).toBe(hex(stateVector));
   });
 
+  it('принимает байты Yjs в saveDocument и insertUpdates', async () => {
+    const boardId = newBoardId();
+    const doc = new Y.Doc();
+    doc.getMap('board').set('title', 'hello');
+
+    const state = Y.encodeStateAsUpdate(doc);
+    const stateVector = Y.encodeStateVector(doc);
+
+    await prisma.$transaction((tx) =>
+      repository.saveDocument(tx, boardId, state, stateVector),
+    );
+    await repository.insertUpdates(boardId, state, 'instance-1', sha256(state));
+
+    const loaded = await repository.loadDocument(boardId);
+    expect(hex(loaded.document?.state)).toBe(hex(state));
+    expect(hex(loaded.document?.stateVector)).toBe(hex(stateVector));
+    expect(loaded.updates.map((row) => hex(row.update))).toEqual([hex(state)]);
+  });
+
   it('компакция обновляет снапшот и удаляет только влитые строки', async () => {
     const boardId = newBoardId();
     const state = bytes(1);
@@ -260,7 +280,7 @@ function bytes(...values: number[]): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(values);
 }
 
-function sha256(value: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+function sha256(value: Uint8Array): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(createHash('sha256').update(value).digest());
 }
 
