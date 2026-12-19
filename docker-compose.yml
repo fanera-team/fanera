@@ -26,6 +26,22 @@ services:
 
   redis:
     image: redis:8-alpine
+    # redis-server запускает сервер Redis.
+    # --appendonly yes включает журнал AOF для сохранения команд записи на диск.
+    # --appendfsync everysec сбрасывает буфер AOF на диск примерно раз в секунду;
+    # при внезапном сбое можно потерять примерно секунду последних изменений.
+    # --maxmemory-policy noeviction при достижении лимита не удаляет ключи и
+    # отклоняет команды записи, которым требуется дополнительная память.
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'yes',
+        '--appendfsync',
+        'everysec',
+        '--maxmemory-policy',
+        'noeviction',
+      ]
     ports:
       - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     volumes:
