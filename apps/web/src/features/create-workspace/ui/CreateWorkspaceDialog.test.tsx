@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { i18n } from '@/shared/lib/i18n'
@@ -63,7 +63,10 @@ it('убирает ошибку при правке и закрытии, сох�
   expect(await dialog.findByRole('alert')).toBeVisible()
 
   await user.click(dialog.getByRole('button', { name: 'Отмена' }))
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  // Base UI размонтирует попап после кадра закрытия, а не синхронно в обработчике клика.
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
   await user.click(trigger)
   const reopened = within(screen.getByRole('dialog', { name: 'Создать пространство' }))
   expect(reopened.queryByRole('alert')).not.toBeInTheDocument()
