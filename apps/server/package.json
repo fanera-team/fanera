@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@fanera/contracts": "workspace:*",
+    "@nestjs/bullmq": "^12.0.2",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
@@ -45,6 +46,7 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "argon2": "^0.45.2",
+    "bullmq": "^6.7.16",
     "helmet": "^8.3.0",
     "ioredis": "^6.0.0",
     "jose": "^6.2.19",
@@ -55,7 +57,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@nestjs/bullmq": "^12.0.2",
     "@nestjs/cli": "^12.0.0",
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
@@ -64,7 +65,6 @@
     "@types/node": "^24.0.0",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^4.1.12",
-    "bullmq": "^6.7.16",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
     "prettier": "^3.4.2",
