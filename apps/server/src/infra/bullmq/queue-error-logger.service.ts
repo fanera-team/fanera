@@ -36,7 +36,12 @@ export class QueueErrorLoggerService implements OnModuleInit {
 
   onModuleInit(): void {
     for (const name of Object.keys(queueRegistry) as QueueName[]) {
-      const queue = this.moduleRef.get<Queue>(getQueueToken(name));
+      // Провайдеры очередей регистрирует BullModule, а сервис живёт в QueueModule.
+      // С Nest 12 ModuleRef.get по умолчанию ищет только в текущем модуле (strict: true),
+      // поэтому явно разрешаем поиск в импортированных модулях.
+      const queue = this.moduleRef.get<Queue>(getQueueToken(name), {
+        strict: false,
+      });
       subscribeQueueErrors(queue, this.logger, name);
     }
   }
