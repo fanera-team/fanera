@@ -11,7 +11,8 @@ const buttonVariants = cva(
         primary: 'bg-primary text-primary-foreground hover:bg-accent-foreground',
         secondary: 'bg-accent text-accent-ink hover:border-primary',
         outline: 'border-border bg-card text-foreground hover:bg-muted aria-expanded:bg-muted',
-        ghost: 'hover:bg-muted hover:text-foreground',
+        ghost:
+          'hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground',
         sticky:
           'bg-sticky-control text-card-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-primary rounded-[7px] border-0 font-medium focus-visible:border-0 disabled:opacity-40',
         destructive:

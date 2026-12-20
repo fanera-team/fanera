@@ -1,14 +1,15 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
-import { boardListOptions } from '@/entities/board'
+import { useNavigate } from 'react-router'
+import { BoardRow, boardListOptions } from '@/entities/board'
 import { workspaceListOptions } from '@/entities/workspace'
 import { CreateBoardDialog } from '@/features/create-board'
 import { RenameBoardMenu } from '@/features/rename-board'
 import { ApiError } from '@/shared/api'
-import { BoardRow, Button, CatalogMessage } from '@/shared/components/ui'
-import { boardPath, routes } from '@/shared/config/routes'
+import { Button, CatalogMessage } from '@/shared/components/ui'
+import { boardPath } from '@/shared/config/routes'
+import { cn } from '@/shared/lib/utils'
 import { BoardsCatalogLoading } from './BoardsCatalogLoading'
 
 export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspaceId: string }) {
@@ -37,6 +38,9 @@ export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspa
     if (day === yesterday.toDateString()) return t('boards.updatedYesterday')
     return t('boards.updatedAt', { date: dateFormatter.format(updated) })
   }
+
+  const showsBoardList =
+    !isNotFound && Boolean(query.data) && (boards.length > 0 || query.hasNextPage)
 
   let content: ReactNode
   if (isNotFound) {
@@ -88,10 +92,10 @@ export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspa
       <>
         <ul className="divide-border divide-y">
           {boards.map((board) => (
-            <li key={board.id} className="bg-card flex items-center">
+            <li key={board.id} className="group/board-row bg-card relative flex items-center">
               <BoardRow
                 variant="catalog"
-                className="min-w-0 flex-1"
+                className="min-w-0 pr-16 group-hover/board-row:bg-muted/40 sm:pr-18 w-full"
                 title={board.title}
                 meta={<time dateTime={board.updatedAt}>{formatBoardUpdate(board.updatedAt)}</time>}
                 owner={
@@ -112,6 +116,7 @@ export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspa
                   board={board}
                   userId={userId}
                   workspaceId={workspaceId}
+                  className="right-3 sm:right-6 absolute top-1/2 -translate-y-1/2"
                 />
               )}
             </li>
@@ -140,23 +145,7 @@ export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspa
 
   return (
     <section className="max-w-280 mx-auto">
-      <nav
-        aria-label={t('boards.breadcrumb')}
-        className="text-muted-foreground gap-2 leading-5 font-medium flex items-baseline text-[13px]"
-      >
-        <Link to={routes.workspaces} className="shrink-0 hover:underline focus-visible:underline">
-          {t('workspaces.title')}
-        </Link>
-        {workspace && (
-          <>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page" className="min-w-0 truncate" title={workspace.name}>
-              {workspace.name}
-            </span>
-          </>
-        )}
-      </nav>
-      <div className="mt-6 gap-4 sm:mt-9 flex flex-wrap items-start justify-between">
+      <div className="gap-4 flex flex-wrap items-start justify-between">
         <div className="min-w-0 gap-3 grid">
           <h1 className="text-page sm:text-[38px]/[46px] font-semibold">{t('boards.title')}</h1>
           {workspace && (
@@ -173,7 +162,12 @@ export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspa
           />
         )}
       </div>
-      <div className="bg-card border-border mt-10 min-h-74 sm:mt-21 sm:min-h-98 flex flex-col border-y">
+      <div
+        className={cn(
+          'bg-card border-border mt-8 sm:mt-10 flex flex-col border-y',
+          !showsBoardList && 'min-h-74 sm:min-h-98',
+        )}
+      >
         {content}
       </div>
     </section>

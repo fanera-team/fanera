@@ -29,6 +29,12 @@ test('retries with the same key after a lost response and opens the newly listed
   const submissions: { key: string; body: CreateBoardBody }[] = []
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: auth }))
   await page.route('**/api/workspaces', (route) => route.fulfill({ json: { items: [workspace] } }))
+  await page.route('**/api/boards/*', (route) => {
+    expect(route.request().method()).toBe('GET')
+    const id = new URL(route.request().url()).pathname.split('/').pop()
+    const board = [...stored.values()].find((item) => item.id === id)
+    return board ? route.fulfill({ json: board }) : route.fulfill({ status: 404 })
+  })
   await page.route(`**/api/workspaces/${workspaceId}/boards`, async (route) => {
     const request = route.request()
     if (request.method() === 'GET') {

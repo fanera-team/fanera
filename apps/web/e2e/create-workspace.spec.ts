@@ -21,6 +21,9 @@ test('после потери ответа повторяет тот же зап
   const stored = new Map<string, Workspace>()
   const submissions: { key: string; body: CreateWorkspaceBody }[] = []
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: auth }))
+  await page.route('**/api/workspaces/*/boards', (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  )
   await page.route('**/api/workspaces', async (route) => {
     const request = route.request()
     if (request.method() === 'GET') {
@@ -54,15 +57,12 @@ test('после потери ответа повторяет тот же зап
     await route.fulfill({ status: 201, json: workspace })
   })
 
-  await page.goto('/workspaces')
-  await expect(page.getByRole('heading', { name: 'No workspaces yet' })).toBeVisible()
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Create space' })).toHaveCount(
-    0,
-  )
-  const trigger = page.getByRole('main').getByRole('button', { name: 'Create space' })
-  await trigger.click()
+  await page.goto('/')
+  await expect(page).toHaveURL('/')
   const dialog = page.getByRole('dialog', { name: 'Create space' })
+  await expect(dialog).toBeVisible()
   const name = dialog.getByRole('textbox', { name: 'Workspace name' })
+  await expect(name).toBeFocused()
   const submit = dialog.getByRole('button', { name: 'Create', exact: true })
   await name.fill('  Fanera Team  ')
   await submit.click()
@@ -72,8 +72,13 @@ test('после потери ответа повторяет тот же зап
   await submit.click()
 
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('button', { name: /Fanera Team/ })).toHaveCount(1)
-  await expect(page.getByRole('heading', { name: 'No workspaces yet' })).toHaveCount(0)
+  const created = [...stored.values()][0]
+  await expect(page).toHaveURL(`/w/${created.id}`)
+  await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'There are no boards in this workspace yet' }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Fanera Team' })).toHaveCount(1)
   expect(submissions).toHaveLength(2)
   expect(submissions[1]).toEqual(submissions[0])
 })
