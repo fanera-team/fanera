@@ -179,6 +179,71 @@ describe('BoardsPage', () => {
     expect(fetchBoards).toHaveBeenCalledTimes(2)
   })
 
+  it('retries the workspace request independently and restores the create action', async () => {
+    const fetchWorkspaces = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ items: [workspace] }))
+    const fetchBoards = vi.fn(() => Response.json({ items: [board], nextCursor: null }))
+    vi.stubGlobal('fetch', (url: string) => {
+      if (url === '/api/workspaces') return fetchWorkspaces()
+      if (url === boardsUrl) return fetchBoards()
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const user = userEvent.setup()
+    renderBoardsPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load workspaces')
+    expect(await screen.findByRole('button', { name: /^Release plan/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Create board' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Retry loading workspaces' }))
+
+    expect(await screen.findByRole('button', { name: 'Create board' })).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(fetchWorkspaces).toHaveBeenCalledTimes(2)
+    expect(fetchBoards).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the previous rows when the refresh after renaming fails and retries only the list', async () => {
+    const renamed = { ...board, title: 'January release' }
+    const fetchBoards = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ items: [board], nextCursor: null }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ items: [renamed], nextCursor: null }))
+    const updateBoard = vi.fn(() => Response.json({ ...renamed, workspaceId: workspace.id }))
+    const fetchWorkspaces = vi.fn(() => Response.json({ items: [workspace] }))
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url === '/api/workspaces') return fetchWorkspaces()
+      if (url === boardsUrl) return fetchBoards()
+      if (url === `/api/boards/${board.id}` && init?.method === 'PATCH') return updateBoard()
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const user = userEvent.setup()
+    renderBoardsPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Release plan' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Rename board' }))
+    const title = dialog.getByRole('textbox', { name: 'Board name' })
+    await user.clear(title)
+    await user.type(title, renamed.title)
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh the board list')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Release plan/ })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Retry refreshing boards' }))
+
+    expect(await screen.findByRole('button', { name: /^January release/ })).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(fetchBoards).toHaveBeenCalledTimes(3)
+    expect(updateBoard).toHaveBeenCalledTimes(1)
+    expect(fetchWorkspaces).toHaveBeenCalledTimes(1)
+  })
+
   it('does not expose the cached boards of a different account', async () => {
     const fetchBoards = mockBoardList(() => new Promise<Response>(() => {}))
     fetchBoards.mockImplementationOnce(() => Response.json({ items: [board], nextCursor: null }))

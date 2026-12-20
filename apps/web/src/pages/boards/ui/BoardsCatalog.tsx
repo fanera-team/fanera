@@ -11,6 +11,29 @@ import { BoardRow, Button, CatalogMessage } from '@/shared/components/ui'
 import { boardPath, routes } from '@/shared/config/routes'
 import { BoardsCatalogLoading } from './BoardsCatalogLoading'
 
+function CatalogRetryNotice({
+  message,
+  retryLabel,
+  isFetching,
+  onRetry,
+}: {
+  message: string
+  retryLabel: string
+  isFetching: boolean
+  onRetry: () => void
+}) {
+  return (
+    <div className="border-border bg-card gap-3 rounded-md px-4 py-3 flex flex-wrap items-center justify-between border">
+      <p role="alert" className="text-muted-foreground text-body">
+        {message}
+      </p>
+      <Button type="button" variant="outline" loading={isFetching} onClick={onRetry}>
+        {retryLabel}
+      </Button>
+    </div>
+  )
+}
+
 export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspaceId: string }) {
   const { t, i18n } = useTranslation(['ui', 'errors'])
   const navigate = useNavigate()
@@ -173,8 +196,26 @@ export function BoardsCatalog({ userId, workspaceId }: { userId: string; workspa
           />
         )}
       </div>
-      <div className="bg-card border-border mt-10 min-h-74 sm:mt-21 sm:min-h-98 flex flex-col border-y">
-        {content}
+      <div className="mt-10 gap-4 sm:mt-21 grid">
+        {!isNotFound && !workspace && workspaces.isError && (
+          <CatalogRetryNotice
+            message={t('workspaces.errorTitle')}
+            retryLabel={t('boards.retryWorkspaces')}
+            isFetching={workspaces.isFetching}
+            onRetry={() => void workspaces.refetch({ cancelRefetch: false })}
+          />
+        )}
+        {!isNotFound && query.isRefetchError && (
+          <CatalogRetryNotice
+            message={t('boards.refreshError')}
+            retryLabel={t('boards.retryRefresh')}
+            isFetching={query.isFetching}
+            onRetry={() => void query.refetch({ cancelRefetch: false })}
+          />
+        )}
+        <div className="bg-card border-border min-h-74 sm:min-h-98 flex flex-col border-y">
+          {content}
+        </div>
       </div>
     </section>
   )
