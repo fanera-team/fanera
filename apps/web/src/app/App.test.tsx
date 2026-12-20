@@ -45,7 +45,7 @@ function renderApp() {
 }
 
 beforeEach(async () => {
-  await router.navigate('/workspaces')
+  await router.navigate('/')
   await i18n.changeLanguage('en')
   vi.stubGlobal(
     'fetch',
@@ -63,34 +63,52 @@ afterEach(() => {
 })
 
 describe('Root route', () => {
-  it.each([
-    { authenticated: false, destination: '/login', heading: 'Sign in' },
-    { authenticated: true, destination: '/workspaces', heading: 'Workspaces' },
-  ])(
-    'checks the session before redirecting to $destination',
-    async ({ authenticated, destination, heading }) => {
-      await router.navigate('/')
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (path: string) => {
-          if (path === '/api/auth/refresh') {
-            return authenticated
-              ? Response.json(mockAuthResponse)
-              : new Response(null, { status: 401 })
-          }
-          if (path === '/api/workspaces') return Response.json({ items: [] })
-          throw new Error(`Unexpected request: ${path}`)
-        }),
-      )
+  it('checks the session before redirecting an anonymous user to login', async () => {
+    await router.navigate('/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return new Response(null, { status: 401 })
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
 
-      renderApp()
+    renderApp()
 
-      expect(screen.getByRole('status')).toBeInTheDocument()
-      expect(router.state.location.pathname).toBe('/')
-      expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
-      expect(router.state.location.pathname).toBe(destination)
-    },
-  )
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/login')
+  })
+
+  it('opens the boards of the first workspace after checking the session', async () => {
+    const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
+    const workspace = {
+      id: workspaceId,
+      name: 'Fanera Team',
+      myRole: 'owner',
+      createdAt: '2026-12-09T12:00:00Z',
+    }
+    await router.navigate('/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+        if (path === '/api/workspaces') return Response.json({ items: [workspace] })
+        if (path === `/api/workspaces/${workspaceId}/boards`) {
+          return Response.json({ items: [], nextCursor: null })
+        }
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
+
+    renderApp()
+
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+    expect(await screen.findByRole('heading', { name: 'Boards' })).toBeVisible()
+    expect(router.state.location.pathname).toBe(`/w/${workspaceId}`)
+  })
 })
 
 describe('Board route', () => {
@@ -107,39 +125,56 @@ describe('Board route', () => {
     expect(router.state.location.pathname).toBe('/login')
   })
 
-  it('opens the board from the boards page', async () => {
+  it('opens the board from the boards page and keeps the workspace in the sidebar', async () => {
     const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
     const boardId = '2d6d7df4-bedf-4f4a-9a9b-5066672e6e90'
+    const workspace = {
+      id: workspaceId,
+      name: 'Fanera Team',
+      myRole: 'owner',
+      createdAt: '2026-12-09T12:00:00Z',
+    }
+    const board = {
+      id: boardId,
+      title: 'Release plan',
+      owner: mockAuthResponse.user,
+      myRole: 'owner',
+      updatedAt: '2026-12-09T12:00:00Z',
+    }
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string) => {
         if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
-        if (path === '/api/workspaces') return Response.json({ items: [] })
+        if (path === '/api/workspaces') return Response.json({ items: [workspace] })
         if (path === `/api/workspaces/${workspaceId}/boards`) {
-          return Response.json({
-            items: [
-              {
-                id: boardId,
-                title: 'Release plan',
-                owner: mockAuthResponse.user,
-                myRole: 'owner',
-                updatedAt: '2026-12-09T12:00:00Z',
-              },
-            ],
-            nextCursor: null,
-          })
+          return Response.json({ items: [board], nextCursor: null })
+        }
+        if (path === `/api/boards/${boardId}`) {
+          return Response.json({ ...board, workspaceId })
         }
         throw new Error(`Unexpected request: ${path}`)
       }),
     )
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
     const user = userEvent.setup()
     await router.navigate(`/w/${workspaceId}`)
 
     renderApp()
 
+    const sidebar = await screen.findByRole('complementary')
+    expect(await within(sidebar).findByRole('link', { name: 'All boards' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     await user.click(await screen.findByRole('button', { name: /^Release plan/ }))
 
     expect(router.state.location.pathname).toBe(`/b/${boardId}`)
+    expect(await within(sidebar).findByRole('button', { name: workspace.name })).toBeVisible()
+    expect(within(sidebar).getByRole('link', { name: 'All boards' })).toBeVisible()
   })
 })
 
@@ -177,6 +212,8 @@ describe('App layout', () => {
     const sidebar = await screen.findByRole('complementary')
     expect(sidebar).toHaveAttribute('data-pinned', 'true')
     expect(screen.getByRole('main')).toBeInTheDocument()
+    expect(within(sidebar).queryByRole('button', { name: 'Home' })).not.toBeInTheDocument()
+    expect(within(sidebar).queryByRole('link', { name: 'All boards' })).not.toBeInTheDocument()
 
     await user.click(within(sidebar).getByRole('button', { name: 'Unpin sidebar' }))
     expect(sidebar).toHaveAttribute('data-pinned', 'false')
@@ -244,7 +281,7 @@ describe('App layout', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('показывает ошибку выхода и оставляет пользователя в каталоге воркспейсов', async () => {
+  it('показывает ошибку выхода и оставляет пользователя на экране создания пространства', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (path: string) => {
@@ -257,6 +294,7 @@ describe('App layout', () => {
     const user = userEvent.setup()
     const queryClient = renderApp()
 
+    expect(await screen.findByRole('dialog', { name: 'Create space' })).toBeVisible()
     const menuTrigger = await screen.findByRole('button', { name: 'User menu' })
     menuTrigger.focus()
     await user.keyboard('{Enter}')
@@ -265,8 +303,98 @@ describe('App layout', () => {
     expect(
       await screen.findByText('Could not end the session on the server. Check your connection.'),
     ).toBeVisible()
-    expect(router.state.location.pathname).toBe('/workspaces')
+    expect(router.state.location.pathname).toBe('/')
+    expect(await screen.findByRole('textbox', { name: 'Workspace name' })).toBeVisible()
     expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
     expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
+  })
+
+  it('открывает первое пространство, переключается из сайдбара и переходит в созданное', async () => {
+    const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
+    const designId = '7cd3db92-6f7a-4812-9ef7-238697410e56'
+    const team = {
+      id: workspaceId,
+      name: 'Fanera Team',
+      myRole: 'owner',
+      createdAt: '2026-12-09T12:00:00Z',
+    }
+    const design = {
+      id: designId,
+      name: 'Design',
+      myRole: 'viewer',
+      createdAt: '2026-12-10T12:00:00Z',
+    }
+    const createdWorkspace = {
+      ...team,
+      id: '5a9a6f5e-3a6a-4d5d-9d3e-0d6f2c3c4b5a',
+      name: 'New space',
+    }
+    let created = false
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+      if (path === '/api/workspaces') {
+        if (init?.method === 'POST') {
+          created = true
+          return Response.json(createdWorkspace, { status: 201 })
+        }
+        return Response.json({ items: created ? [createdWorkspace, team, design] : [team, design] })
+      }
+      if (
+        path === `/api/workspaces/${workspaceId}/boards` ||
+        path === `/api/workspaces/${designId}/boards` ||
+        path === `/api/workspaces/${createdWorkspace.id}/boards`
+      ) {
+        return Response.json({ items: [], nextCursor: null })
+      }
+      throw new Error(`Unexpected request: ${path}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const user = userEvent.setup()
+    renderApp()
+
+    const sidebar = await screen.findByRole('complementary')
+    expect(await screen.findByRole('heading', { name: 'Boards' })).toBeVisible()
+    expect(router.state.location.pathname).toBe(`/w/${workspaceId}`)
+    expect(within(sidebar).getByRole('link', { name: 'All boards' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    await user.click(within(sidebar).getByRole('button', { name: team.name }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: team.name })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await user.click(within(menu).getByRole('menuitem', { name: design.name }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/w/${designId}`))
+    expect(await within(sidebar).findByRole('button', { name: design.name })).toBeVisible()
+
+    await user.click(within(sidebar).getByRole('button', { name: design.name }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Create space' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Create space' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Workspace name' }), 'New space')
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/w/${createdWorkspace.id}`))
+    expect(await screen.findByRole('heading', { name: 'Boards' })).toBeVisible()
+    expect(
+      await within(sidebar).findByRole('button', { name: createdWorkspace.name }),
+    ).toBeVisible()
+    expect(within(sidebar).getByRole('link', { name: 'All boards' })).toHaveAttribute(
+      'href',
+      `/w/${createdWorkspace.id}`,
+    )
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/workspaces',
+      expect.objectContaining({ method: 'POST' }),
+    )
   })
 })

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/shared/lib/i18n'
-import { BoardRow } from './board-row'
+import { BoardRow } from './BoardRow'
 
 type BoardRowBase = {
   title: string

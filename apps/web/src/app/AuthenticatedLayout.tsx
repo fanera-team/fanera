@@ -1,22 +1,17 @@
+import type { UserPublic } from '@fanera/contracts'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isDesktopViewport } from '@/shared/lib/viewport'
-import { Header, type HeaderUser } from '@/widgets/header'
+import { Header } from '@/widgets/header'
 import { Sidebar } from '@/widgets/sidebar'
 
 interface AuthenticatedLayoutProps {
-  user: HeaderUser
-  onHome: () => void
+  user: UserPublic
   onSignOut?: () => void
   children: ReactNode
 }
 
-export function AuthenticatedLayout({
-  user,
-  onHome,
-  onSignOut,
-  children,
-}: AuthenticatedLayoutProps) {
+export function AuthenticatedLayout({ user, onSignOut, children }: AuthenticatedLayoutProps) {
   const { t } = useTranslation('ui')
   const [sidebarOpen, setSidebarOpen] = useState(isDesktopViewport)
   const [sidebarPinned, setSidebarPinned] = useState(isDesktopViewport)
@@ -37,7 +32,7 @@ export function AuthenticatedLayout({
         pinned={sidebarPinned}
         onClose={() => setSidebarOpen(false)}
         onPinnedChange={setSidebarPinned}
-        onHome={onHome}
+        userId={user.id}
         className={sidebarOverlay ? 'inset-y-0 left-0 fixed z-20' : 'top-0 sticky'}
       />
       <div className="min-w-0 flex flex-1 flex-col">

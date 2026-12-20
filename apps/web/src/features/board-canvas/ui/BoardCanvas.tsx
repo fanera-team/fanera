@@ -33,6 +33,7 @@ interface BoardCanvasProps {
   width: number | undefined
   height: number | undefined
   activeTool?: BoardTool
+  onToolChange?: (tool: BoardTool) => void
   onClick?: ((screenPoint: Vector2d) => void) | null
 }
 
@@ -56,7 +57,13 @@ function isStickyOverlayControl(target: EventTarget | null) {
   )
 }
 
-export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasProps) {
+export function BoardCanvas({
+  width,
+  height,
+  activeTool,
+  onToolChange,
+  onClick,
+}: BoardCanvasProps) {
   const { t, i18n } = useTranslation('ui')
   const store = useElementsStore()
   const layerRef = useRef<LayerType>(null)
@@ -199,6 +206,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       })
       addElement(sticky)
       startEdit(sticky)
+      onToolChange?.('select')
     },
   })
 

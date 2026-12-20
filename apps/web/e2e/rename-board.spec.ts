@@ -52,8 +52,12 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
     return route.fulfill({ json: { items, nextCursor: null } })
   })
   await page.route(`**/api/boards/${board.id}`, async (route) => {
-    updates += 1
     const request = route.request()
+    if (request.method() === 'GET') {
+      await route.fulfill({ json: editedBoard })
+      return
+    }
+    updates += 1
     expect(request.method()).toBe('PATCH')
     expect(await request.headerValue('Authorization')).toBe(`Bearer ${auth.accessToken}`)
     const body = updateBoardBodySchema.parse(request.postDataJSON())

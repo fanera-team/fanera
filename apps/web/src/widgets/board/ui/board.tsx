@@ -67,6 +67,7 @@ export function Board({ className }: BoardProps) {
           width={containerSize.width}
           height={containerSize.height}
           activeTool={activeTool}
+          onToolChange={setActiveTool}
         />
       </div>
 

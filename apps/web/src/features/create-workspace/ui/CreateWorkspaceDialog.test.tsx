@@ -1,6 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { i18n } from '@/shared/lib/i18n'
 import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
@@ -13,6 +16,30 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function renderDialog() {
+  function DialogHarness() {
+    const { t } = useTranslation('ui')
+    const [open, setOpen] = useState(false)
+
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          {t('navigation.createSpace')}
+        </button>
+        <CreateWorkspaceDialog userId="user" open={open} onOpenChange={setOpen} />
+      </>
+    )
+  }
+
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <DialogHarness />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 it.each([
   { name: '   ', error: 'Обязательное поле' },
   { name: 'А'.repeat(101), error: 'Максимальная длина — 100 символов' },
@@ -20,11 +47,7 @@ it.each([
   const fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
   const user = userEvent.setup()
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <CreateWorkspaceDialog userId="user" />
-    </QueryClientProvider>,
-  )
+  renderDialog()
 
   await user.click(screen.getByRole('button', { name: 'Создать пространство' }))
   const dialog = within(screen.getByRole('dialog', { name: 'Создать пространство' }))
@@ -41,11 +64,7 @@ it('убирает ошибку при правке и закрытии, сох�
   const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Network error'))
   vi.stubGlobal('fetch', fetchMock)
   const user = userEvent.setup()
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <CreateWorkspaceDialog userId="user" />
-    </QueryClientProvider>,
-  )
+  renderDialog()
 
   const trigger = screen.getByRole('button', { name: 'Создать пространство' })
   await user.click(trigger)
@@ -63,7 +82,7 @@ it('убирает ошибку при правке и закрытии, сох�
   expect(await dialog.findByRole('alert')).toBeVisible()
 
   await user.click(dialog.getByRole('button', { name: 'Отмена' }))
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await user.click(trigger)
   const reopened = within(screen.getByRole('dialog', { name: 'Создать пространство' }))
   expect(reopened.queryByRole('alert')).not.toBeInTheDocument()

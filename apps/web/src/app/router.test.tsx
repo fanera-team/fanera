@@ -39,7 +39,10 @@ function renderAt(path: string, authenticated: boolean) {
       },
       {
         element: <AuthGuard />,
-        children: [{ path: '/workspaces', element: <div data-testid="workspaces-page" /> }],
+        children: [
+          { path: '/', element: <div data-testid="home-page" /> },
+          { path: '/workspaces', element: <div data-testid="workspaces-page" /> },
+        ],
       },
     ],
     { initialEntries: [path] },
@@ -52,22 +55,27 @@ function renderAt(path: string, authenticated: boolean) {
 }
 
 describe('auth guards', () => {
+  it('redirects anonymous users from the root to login', async () => {
+    renderAt('/', false)
+    expect(await screen.findByTestId('login-page')).toBeInTheDocument()
+  })
+
   it('redirects anonymous users from workspaces to login', async () => {
     renderAt('/workspaces', false)
     expect(await screen.findByTestId('login-page')).toBeInTheDocument()
   })
 
-  it('redirects authenticated users from login to workspaces', async () => {
+  it('redirects authenticated users from login to the home route', async () => {
     renderAt('/login', true)
-    expect(await screen.findByTestId('workspaces-page')).toBeInTheDocument()
+    expect(await screen.findByTestId('home-page')).toBeInTheDocument()
   })
 
-  it('redirects authenticated users from register to workspaces', async () => {
+  it('redirects authenticated users from register to the home route', async () => {
     renderAt('/register', true)
-    expect(await screen.findByTestId('workspaces-page')).toBeInTheDocument()
+    expect(await screen.findByTestId('home-page')).toBeInTheDocument()
   })
 
-  it('shows a retry state on refresh failure and opens workspaces after retry succeeds', async () => {
+  it('shows a retry state on refresh failure and opens the protected route after retry succeeds', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(new Response('', { status: 503 }))
