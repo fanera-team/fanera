@@ -129,6 +129,7 @@ describe('Swagger (e2e)', () => {
     ['post', '/api/auth/login', 200, 'Auth', [400, 401, 403, 422, 429]],
     ['post', '/api/auth/refresh', 200, 'Auth', [401, 403]],
     ['get', '/api/me', 200, 'Me', [401]],
+    ['patch', '/api/me', 200, 'Me', [400, 401, 422]],
     ['get', '/api/workspaces', 200, 'Workspaces', [401]],
     ['post', '/api/workspaces', 201, 'Workspaces', [400, 401, 422]],
     [
@@ -211,6 +212,7 @@ describe('Swagger (e2e)', () => {
     expect(op('post', '/api/auth/refresh').requestBody).toBeUndefined();
     for (const [method, path] of [
       ['get', '/api/me'],
+      ['patch', '/api/me'],
       ['get', '/api/workspaces'],
       ['post', '/api/workspaces'],
       ['get', '/api/workspaces/{workspaceId}/boards'],

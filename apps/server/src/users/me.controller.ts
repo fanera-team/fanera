@@ -1,7 +1,19 @@
-import { type Me, meSchema } from '@fanera/contracts';
-import { Controller, Get, UnauthorizedException } from '@nestjs/common';
+import {
+  type Me,
+  meSchema,
+  type UpdateMeBody,
+  updateMeBodySchema,
+} from '@fanera/contracts';
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 import { ApiAccessTokenAuth } from '../common/openapi/api-access-token-auth.decorator.js';
+import { ApiErrors } from '../common/openapi/api-errors.decorator.js';
 import {
   CurrentUser,
   type AuthenticatedUser,
@@ -17,8 +29,30 @@ export class MeController {
   @ApiOperation({ summary: 'Профиль текущего пользователя' })
   @ApiOkResponse({ description: 'ок', standardSchema: meSchema })
   async getMe(@CurrentUser() user: AuthenticatedUser): Promise<Me> {
-    const profile = await this.users.findById(user.id);
-    if (profile === null) throw new UnauthorizedException();
-    return profile;
+    return requireProfile(await this.users.findById(user.id));
   }
+
+  @Patch()
+  @ApiOperation({
+    summary: 'Обновить профиль',
+    description:
+      'Пока меняется только name. Лишние поля (email, id и др.) отклоняются с 422.',
+  })
+  @ApiOkResponse({
+    description: 'Обновлённый профиль',
+    standardSchema: meSchema,
+  })
+  @ApiErrors(400, 422)
+  async updateMe(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body({ schema: updateMeBodySchema }) body: UpdateMeBody,
+  ): Promise<Me> {
+    return requireProfile(await this.users.updateProfile(user.id, body));
+  }
+}
+
+/** Токен валиден, а пользователя уже нет — для клиента это 401, а не 404. */
+function requireProfile(profile: Me | null): Me {
+  if (profile === null) throw new UnauthorizedException();
+  return profile;
 }
