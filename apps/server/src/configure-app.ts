@@ -5,6 +5,10 @@ import type { Express } from 'express';
 import type { Env } from './config/env.schema.js';
 import { HttpProblemFilter } from './common/filters/http-problem.filter.js';
 import { setupSwagger } from './common/openapi/setup-swagger.js';
+import {
+  REQUEST_ID_HEADER,
+  requestIdMiddleware,
+} from './common/request-id/request-id.middleware.js';
 import { ProblemValidationPipe } from './common/pipes/problem-validation.pipe.js';
 
 export function configureApp(app: INestApplication): void {
@@ -15,6 +19,9 @@ export function configureApp(app: INestApplication): void {
   // health и metrics живут вне /api: их дёргают docker healthcheck и Prometheus
   app.setGlobalPrefix('api', { exclude: ['health', 'metrics'] });
 
+  // Первым: requestId нужен в логах всех следующих шагов, включая ошибки.
+  app.use(requestIdMiddleware);
+
   // Безопасные HTTP-заголовки
   app.use(helmet());
 
@@ -22,6 +29,8 @@ export function configureApp(app: INestApplication): void {
     // Массив, а не строка: со строкой cors отдаёт заголовок и чужим origin
     origin: [config.get('WEB_ORIGIN', { infer: true })],
     credentials: true,
+    // Без этого браузерный JS не прочитает заголовок из ответа на другой origin.
+    exposedHeaders: [REQUEST_ID_HEADER],
   });
 
   // Ошибки HTTP-запросов → Problem Details; подробности 5xx — только в логах.
