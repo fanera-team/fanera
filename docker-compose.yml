@@ -26,6 +26,22 @@ services:
 
   redis:
     image: redis:8-alpine
+    command: [
+        # Запускает Redis-сервер.
+        'redis-server',
+        # Включает журнал Append Only File (AOF).
+        '--appendonly',
+        # Включает режим AOF вместо отключённого appendonly.
+        'yes',
+        # Выбирает, как часто буфер AOF сбрасывается на диск.
+        '--appendfsync',
+        # Сбрасывает буфер на диск примерно раз в секунду.
+        'everysec',
+        # Выбирает поведение при достижении лимита памяти.
+        '--maxmemory-policy',
+        # Не удаляет ключи и отклоняет команды записи при исчерпании лимита памяти.
+        'noeviction',
+      ]
     ports:
       - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     volumes:

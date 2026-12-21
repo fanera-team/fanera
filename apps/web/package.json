@@ -42,7 +42,7 @@
   "devDependencies": {
     "@chromatic-com/storybook": "latest",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "1.65.2",
     "@storybook/addon-a11y": "^10.6.7",
     "@storybook/addon-docs": "^10.6.7",
     "@storybook/addon-mcp": "^10.6.7",
@@ -65,7 +65,7 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.13.0",
     "jsdom": "^31.0.0",
-    "playwright": "latest",
+    "playwright": "1.65.2",
     "storybook": "^10.6.7",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
