@@ -1,4 +1,4 @@
-import type { AuthResponse, LoginBody, RegisterBody } from '@fanera/contracts'
+import type { AuthResponse, LoginBody, RegisterBody, UserPublic } from '@fanera/contracts'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
 
 import {
@@ -11,7 +11,10 @@ import {
 let refreshInFlight: Promise<AuthResponse | null> | null = null
 let pendingLogouts = 0
 let sessionRevision = 0
+
 const listeners = new Set<() => void>()
+// Подписчики получают пользователя после успешного refresh, отдельно от события завершения сессии.
+const userListener = new Set<(user: UserPublic) => void>()
 
 export function getRefreshInFlight() {
   return refreshInFlight
@@ -30,6 +33,17 @@ export function notifySessionExpired() {
   sessionRevision += 1
   clearAccessToken()
   listeners.forEach((listener) => listener())
+}
+
+export function subscribeToUserRefresh(listener: (user: UserPublic) => void) {
+  // Регистрация обработчика позволяет приложению синхронизировать кэш с новой сессией.
+  userListener.add(listener)
+  return () => userListener.delete(listener)
+}
+
+export function notifyUserRefresh(user: UserPublic) {
+  // Передаём актуального пользователя всем подписчикам после обновления токена.
+  userListener.forEach((listener) => listener(user))
 }
 
 async function authenticate(action: 'login' | 'register', body: LoginBody | RegisterBody) {
@@ -76,6 +90,10 @@ export function refreshSession(): Promise<AuthResponse | null> {
     const result = await parseAuthResponse(response)
     if (revision !== sessionRevision || pendingLogouts > 0) return null
     setAccessToken(result.accessToken)
+
+    // Синхронизируем данные пользователя после успешного фонового refresh.
+    notifyUserRefresh(result.user)
+
     return result
   })().finally(() => {
     refreshInFlight = null

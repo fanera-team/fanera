@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { subscribeToSessionExpiry } from '@/shared/api'
+import { subscribeToSessionExpiry, subscribeToUserRefresh } from '@/shared/api'
 import { currentUserQueryKey } from '@/entities/user'
 
 export const queryClient = new QueryClient({
@@ -9,3 +9,5 @@ export const queryClient = new QueryClient({
 })
 
 subscribeToSessionExpiry(() => queryClient.setQueryData(currentUserQueryKey, null))
+// Обновляем пользователя в Query-кэше, чтобы потребители не использовали данные прошлой сессии.
+subscribeToUserRefresh((user) => queryClient.setQueryData(currentUserQueryKey, user))

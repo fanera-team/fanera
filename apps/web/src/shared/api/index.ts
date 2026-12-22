@@ -9,4 +9,5 @@ export {
   refreshSession,
   register,
   subscribeToSessionExpiry,
+  subscribeToUserRefresh,
 } from './auth'
