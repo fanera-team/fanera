@@ -3,7 +3,7 @@ import { Navigate, Outlet } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/components/ui'
 import { routes } from '@/shared/config/routes'
-import { useAuthQuery } from '../model/auth-query'
+import { useCurrentUser } from '@/entities/user'
 
 export interface AuthOutletContext {
   user: UserPublic
@@ -21,7 +21,7 @@ function SessionCheckError({ onRetry }: { onRetry: () => void }) {
 
 export function AuthGuard() {
   const { t } = useTranslation('ui')
-  const auth = useAuthQuery()
+  const auth = useCurrentUser()
   if (auth.isPending) return <p role="status">{t('auth.loading')}</p>
   if (auth.isError) return <SessionCheckError onRetry={() => void auth.refetch()} />
   if (!auth.data) return <Navigate to={routes.login} replace />
@@ -30,7 +30,7 @@ export function AuthGuard() {
 
 export function GuestGuard() {
   const { t } = useTranslation('ui')
-  const auth = useAuthQuery()
+  const auth = useCurrentUser()
   if (auth.isPending) return <p role="status">{t('auth.loading')}</p>
   if (auth.isError) return <SessionCheckError onRetry={() => void auth.refetch()} />
   if (auth.data) return <Navigate to={routes.workspaces} replace />

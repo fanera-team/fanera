@@ -4,13 +4,21 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useCanvasStore } from '@/entities/canvas'
 import { createStickyElement, createElementsStore, ElementsContext } from '@/entities/element'
+import { currentUserQueryKey } from '@/entities/user'
+import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { BoardCanvas } from './BoardCanvas'
 
 let store: ReturnType<typeof createElementsStore>
+let queryClient: QueryClient
 function wrapper({ children }: { children: React.ReactNode }) {
-  return <ElementsContext value={store}>{children}</ElementsContext>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ElementsContext value={store}>{children}</ElementsContext>
+    </QueryClientProvider>
+  )
 }
 
 interface StageProps {
@@ -126,6 +134,8 @@ describe('BoardCanvas', () => {
   beforeEach(() => {
     useCanvasStore.setState({ camera: { x: 0, y: 0, scale: 1 } })
     store = createElementsStore()
+    queryClient = new QueryClient()
+    queryClient.setQueryData(currentUserQueryKey, mockAuthResponse.user)
   })
 
   test('does not render the stage without a size', () => {

@@ -1,14 +1,22 @@
-﻿import { render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cameraController, useCanvasStore } from '@/entities/canvas'
 import { createElementsStore, ElementsContext } from '@/entities/element'
+import { currentUserQueryKey } from '@/entities/user'
+import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { i18n } from '@/shared/lib/i18n'
 import { Board } from './board'
 
 let store: ReturnType<typeof createElementsStore>
+let queryClient: QueryClient
 function wrapper({ children }: { children: React.ReactNode }) {
-  return <ElementsContext value={store}>{children}</ElementsContext>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ElementsContext value={store}>{children}</ElementsContext>
+    </QueryClientProvider>
+  )
 }
 
 vi.mock('react-konva', async () => {
@@ -71,6 +79,8 @@ describe('Board', () => {
       gridVisible: true,
     })
     store = createElementsStore()
+    queryClient = new QueryClient()
+    queryClient.setQueryData(currentUserQueryKey, mockAuthResponse.user)
   })
 
   test('показывает инструменты, палитру и масштаб', () => {

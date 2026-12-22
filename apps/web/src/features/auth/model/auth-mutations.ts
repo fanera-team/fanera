@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { ApiError, login, logout, register } from '@/shared/api'
 import { toast } from '@/shared/components/ui'
 import { useAuthCooldownStore } from './auth-cooldown-store'
-import { authQueryKey } from './auth-query'
 import { useAuthCooldown } from './use-auth-cooldown'
+import { currentUserQueryKey } from '@/entities/user'
 
 const credentialsMutationKey = ['auth', 'credentials'] as const
 
@@ -17,7 +17,7 @@ function useCredentialsMutation<Body>(mutationFn: (body: Body) => Promise<UserPu
   const mutation = useMutation({
     mutationKey: credentialsMutationKey,
     mutationFn,
-    onSuccess: (user) => queryClient.setQueryData(authQueryKey, user),
+    onSuccess: (user) => queryClient.setQueryData(currentUserQueryKey, user),
     onError: (error) => {
       if (error instanceof ApiError && error.retryAt !== null && error.retryAt > Date.now()) {
         useAuthCooldownStore.setState({ retryAt: error.retryAt })
@@ -60,6 +60,6 @@ export function useLogoutMutation() {
     onError: () => {
       toast.error(t('SIGN_OUT_FAILED'))
     },
-    onSuccess: () => queryClient.setQueryData(authQueryKey, null),
+    onSuccess: () => queryClient.setQueryData(currentUserQueryKey, null),
   })
 }

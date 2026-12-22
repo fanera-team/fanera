@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, getAccessToken } from '@/shared/api'
 import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { i18n } from '@/shared/lib/i18n'
-import { authQueryKey } from '../model/auth-query'
 import { LoginForm } from './LoginForm'
 import { RegisterForm } from './RegisterForm'
+import { currentUserQueryKey } from '@/entities/user'
 
 const credentials = { email: 'anna@example.com', password: 'test-password' }
 
@@ -269,7 +269,7 @@ it.each([
     finishRequest(Response.json(mockAuthResponse))
     await waitFor(() => expect(submit).toBeEnabled())
     expect(submit).not.toHaveAttribute('aria-busy')
-    expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
+    expect(queryClient.getQueryData(currentUserQueryKey)).toEqual(mockAuthResponse.user)
     expect(queryClient.getMutationCache().getAll()[0]?.state.data).toEqual(mockAuthResponse.user)
     expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
     expect(localStorage.length).toBe(localStorageLength)

@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { refreshSession } from '@/shared/api'
 
-export const authQueryKey = ['auth', 'session'] as const
+export const currentUserQueryKey = ['user', 'current'] as const
 
-export function useAuthQuery() {
+export function useCurrentUser() {
   return useQuery({
-    queryKey: authQueryKey,
+    queryKey: currentUserQueryKey,
     queryFn: async () => (await refreshSession())?.user ?? null,
     retry: false,
     staleTime: Infinity,
