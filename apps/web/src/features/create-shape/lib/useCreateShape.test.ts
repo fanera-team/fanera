@@ -81,6 +81,19 @@ describe('useCreateShape', () => {
     expect(second.z > first.z).toBe(true)
   })
 
+  test('does not create element without a current user', () => {
+    queryClient.setQueryData(currentUserQueryKey, null)
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }), {
+      wrapper,
+    })
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+
+    expect(store.getState().elements).toHaveLength(0)
+  })
+
   test('creates element with selected color', () => {
     const { result, rerender } = renderHook(
       ({ color }: { color: StickyColor }) => useCreateShape({ activeTool: 'shape', color }),

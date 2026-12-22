@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import type { KonvaEventObject } from 'konva/lib/Node'
-import type { ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useCanvasStore } from '@/entities/canvas'
 import { createStickyElement, createElementsStore, ElementsContext } from '@/entities/element'
@@ -21,12 +21,20 @@ function wrapper({ children }: { children: React.ReactNode }) {
   )
 }
 
+function placeSticky(stage: HTMLElement, pointer = '120,240') {
+  stage.setAttribute('data-pointer', pointer)
+  fireEvent.pointerDown(stage, { button: 0, pointerId: 1, isPrimary: true })
+  fireEvent.pointerUp(stage, { button: 0, pointerId: 1, isPrimary: true })
+}
+
 interface StageProps {
   width?: number
   height?: number
   className?: string
   children?: ReactNode
   onClick?: (event: KonvaEventObject<MouseEvent>) => void
+  onPointerDown?: (event: KonvaEventObject<PointerEvent>) => void
+  onPointerUp?: (event: KonvaEventObject<PointerEvent>) => void
 }
 
 interface LayerProps {
@@ -41,31 +49,60 @@ vi.mock('react-konva', async () => {
   const { forwardRef, useImperativeHandle, useRef } = await import('react')
 
   return {
-    Stage: forwardRef(({ width, height, className, children, onClick }: StageProps, ref) => {
-      const content = useRef<HTMLDivElement>(null)
-      useImperativeHandle(ref, () => ({ getContent: () => content.current }))
-      return (
-        <div
-          ref={content}
-          data-testid="stage"
-          data-width={String(width)}
-          data-height={String(height)}
-          className={className}
-          onClick={(domEvent) => {
-            const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
-              .split(',')
-              .map(Number)
+    Stage: forwardRef(
+      (
+        { width, height, className, children, onClick, onPointerDown, onPointerUp }: StageProps,
+        ref,
+      ) => {
+        const content = useRef<HTMLDivElement>(null)
+        useImperativeHandle(ref, () => ({ getContent: () => content.current }))
 
-            onClick?.({
-              evt: { button: domEvent.button },
-              currentTarget: { getStage: () => ({ getPointerPosition: () => ({ x, y }) }) },
-            } as unknown as KonvaEventObject<MouseEvent>)
-          }}
-        >
-          {children}
-        </div>
-      )
-    }),
+        function toPointerEvent(domEvent: ReactPointerEvent<HTMLDivElement>) {
+          const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
+            .split(',')
+            .map(Number)
+          const stage = {
+            getPointerPosition: () => ({ x, y }),
+            width: () => width ?? 0,
+            height: () => height ?? 0,
+          }
+          const node = {
+            getStage: () => stage,
+            findAncestor: () => null,
+          }
+
+          return {
+            evt: domEvent.nativeEvent,
+            target: node,
+            currentTarget: node,
+          } as unknown as KonvaEventObject<PointerEvent>
+        }
+
+        return (
+          <div
+            ref={content}
+            data-testid="stage"
+            data-width={String(width)}
+            data-height={String(height)}
+            className={className}
+            onClick={(domEvent) => {
+              const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
+                .split(',')
+                .map(Number)
+
+              onClick?.({
+                evt: { button: domEvent.button },
+                currentTarget: { getStage: () => ({ getPointerPosition: () => ({ x, y }) }) },
+              } as unknown as KonvaEventObject<MouseEvent>)
+            }}
+            onPointerDown={(domEvent) => onPointerDown?.(toPointerEvent(domEvent))}
+            onPointerUp={(domEvent) => onPointerUp?.(toPointerEvent(domEvent))}
+          >
+            {children}
+          </div>
+        )
+      },
+    ),
     Layer: forwardRef(({ x = 0, y = 0, scaleX = 1, scaleY = 1, children }: LayerProps, ref) => {
       useImperativeHandle(ref, () => ({ position: () => ({ x, y }), scaleX: () => scaleX }))
       return (
@@ -204,6 +241,28 @@ describe('BoardCanvas', () => {
     render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
 
     await user.click(screen.getByTestId('stage'))
+  })
+
+  test('creates a sticky with the current user as author', () => {
+    render(<BoardCanvas width={800} height={600} activeTool="sticky" onClick={null} />, { wrapper })
+
+    placeSticky(screen.getByTestId('stage'))
+
+    const elements = store.getState().elements
+    expect(elements).toHaveLength(1)
+    expect(elements[0]).toMatchObject({
+      type: ElementEnum.STICKY,
+      createdBy: mockAuthResponse.user.id,
+    })
+  })
+
+  test('does not create a sticky without a current user', () => {
+    queryClient.setQueryData(currentUserQueryKey, null)
+    render(<BoardCanvas width={800} height={600} activeTool="sticky" onClick={null} />, { wrapper })
+
+    placeSticky(screen.getByTestId('stage'))
+
+    expect(store.getState().elements).toHaveLength(0)
   })
 
   test('saves a draft once when an outside pointerdown is followed by blur', async () => {
