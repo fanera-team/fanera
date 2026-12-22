@@ -4,11 +4,11 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { authQueryKey } from '@/features/auth'
 import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { routes } from '@/shared/config/routes'
 import { i18n } from '@/shared/lib/i18n'
 import { WorkspacesPage } from './WorkspacesPage'
+import { currentUserQueryKey } from '@/entities/user'
 
 const workspace = {
   id: '2841e293-0869-456f-a9f1-633f7b6218d4',
@@ -19,7 +19,7 @@ const workspace = {
 
 function renderPage() {
   const queryClient = new QueryClient()
-  queryClient.setQueryData(authQueryKey, mockAuthResponse.user)
+  queryClient.setQueryData(currentUserQueryKey, mockAuthResponse.user)
 
   const router = createMemoryRouter(
     [
@@ -121,7 +121,7 @@ describe('WorkspacesPage', () => {
 
     expect(await screen.findByRole('button', { name: /Fanera Team/ })).toBeVisible()
     await act(async () => {
-      queryClient.setQueryData(authQueryKey, {
+      queryClient.setQueryData(currentUserQueryKey, {
         ...mockAuthResponse.user,
         id: 'e1b9925b-00d8-4efb-80b7-bb7fe23f135a',
       })

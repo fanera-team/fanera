@@ -1,17 +1,6 @@
-import type { AuthResponse, LoginBody, RegisterBody } from '@fanera/contracts'
+import type { AuthResponse, LoginBody, RegisterBody, UserPublic } from '@fanera/contracts'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
 
-// Пользователь без сессии: playground и прототипы, где элементы создаются без входа.
-// Идентификатор всё равно нужен — элемент доски требует createdBy.
-export const ANONYMOUS_USER_ID = '00000000-0000-0000-0000-000000000000'
-
-// ВРЕМЕННО, дублирование: id пользователя по правилам фронта (frontend.md §1) живёт в
-// TanStack Query, а здесь второй источник. Причина — правило FSD: features не импортирует
-// features, а createdBy нужен в features/create-shape. Целевое место — entities/user
-// (user как доменная сущность): тогда состояние пользователя лежит в одном слое, и
-// заглушка ANONYMOUS_USER_ID уйдёт вместе с настоящей авторизацией.
-// Задача: T1-11 в backlog, подробности — frontend.md §1.
-let currentUserId: string | null = null
 import {
   parseAuthResponse,
   requestCredentials,
@@ -22,14 +11,13 @@ import {
 let refreshInFlight: Promise<AuthResponse | null> | null = null
 let pendingLogouts = 0
 let sessionRevision = 0
+
 const listeners = new Set<() => void>()
+// Подписчики получают пользователя после успешного refresh, отдельно от события завершения сессии.
+const userListener = new Set<(user: UserPublic) => void>()
 
 export function getRefreshInFlight() {
   return refreshInFlight
-}
-
-export function getCurrentUserId(): string | null {
-  return currentUserId
 }
 
 export function getSessionRevision() {
@@ -44,8 +32,18 @@ export function subscribeToSessionExpiry(listener: () => void) {
 export function notifySessionExpired() {
   sessionRevision += 1
   clearAccessToken()
-  currentUserId = null
   listeners.forEach((listener) => listener())
+}
+
+export function subscribeToUserRefresh(listener: (user: UserPublic) => void) {
+  // Регистрация обработчика позволяет приложению синхронизировать кэш с новой сессией.
+  userListener.add(listener)
+  return () => userListener.delete(listener)
+}
+
+export function notifyUserRefresh(user: UserPublic) {
+  // Передаём актуального пользователя всем подписчикам после обновления токена.
+  userListener.forEach((listener) => listener(user))
 }
 
 async function authenticate(action: 'login' | 'register', body: LoginBody | RegisterBody) {
@@ -92,7 +90,10 @@ export function refreshSession(): Promise<AuthResponse | null> {
     const result = await parseAuthResponse(response)
     if (revision !== sessionRevision || pendingLogouts > 0) return null
     setAccessToken(result.accessToken)
-    currentUserId = result.user.id
+
+    // Синхронизируем данные пользователя после успешного фонового refresh.
+    notifyUserRefresh(result.user)
+
     return result
   })().finally(() => {
     refreshInFlight = null

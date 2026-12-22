@@ -19,7 +19,6 @@ import {
   useElementsStore,
   type BoardSticky,
 } from '@/entities/element'
-import { ANONYMOUS_USER_ID, getCurrentUserId } from '@/shared/api'
 import type { BoardTool } from '@/shared/components/ui'
 import { getPointerPosition } from '../lib/pointer/pointer'
 import { useCanvasInteraction } from '../lib/useCanvasInteraction/useCanvasInteraction'
@@ -28,6 +27,7 @@ import { useStickyTransform, type StickyCorner } from '../lib/useStickyTransform
 import { BoardGrid } from './BoardGrid'
 import { StickyOverlay } from './StickyOverlay'
 import { StickyProperties, StickySwatches } from './StickyProperties'
+import { useCurrentUser } from '@/entities/user'
 
 interface BoardCanvasProps {
   width: number | undefined
@@ -185,20 +185,24 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
     [finishEdit],
   )
 
+  const { data: user } = useCurrentUser()
+
   const { previewRef, cancel, start, move, finish } = useStickyPlacement({
     enabled: activeTool === 'sticky',
     stageContent,
     getCamera: getRenderedCamera,
     onPlace: (bounds) => {
-      const { elements, addElement } = store.getState()
-      const sticky = createStickyElement({
-        ...bounds,
-        z: nextZKey(elements),
-        createdBy: getCurrentUserId() ?? ANONYMOUS_USER_ID,
-        fill: background,
-      })
-      addElement(sticky)
-      startEdit(sticky)
+      if (user) {
+        const { elements, addElement } = store.getState()
+        const sticky = createStickyElement({
+          ...bounds,
+          z: nextZKey(elements),
+          createdBy: user.id,
+          fill: background,
+        })
+        addElement(sticky)
+        startEdit(sticky)
+      }
     },
   })
 

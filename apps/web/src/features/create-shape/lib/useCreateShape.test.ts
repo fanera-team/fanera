@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { useCanvasStore } from '@/entities/canvas'
@@ -9,17 +10,26 @@ import {
   createElementsStore,
   ElementsContext,
 } from '@/entities/element'
+import { currentUserQueryKey } from '@/entities/user'
+import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import type { StickyColor } from '@/shared/components/ui'
 import { useCreateShape } from './useCreateShape'
 
 let store: ReturnType<typeof createElementsStore>
+let queryClient: QueryClient
 function wrapper({ children }: { children: React.ReactNode }) {
-  return createElement(ElementsContext.Provider, { value: store }, children)
+  return createElement(
+    QueryClientProvider,
+    { client: queryClient },
+    createElement(ElementsContext.Provider, { value: store }, children),
+  )
 }
 
 describe('useCreateShape', () => {
   beforeEach(() => {
     store = createElementsStore()
+    queryClient = new QueryClient()
+    queryClient.setQueryData(currentUserQueryKey, mockAuthResponse.user)
     useCanvasStore.setState({
       camera: { x: 0, y: 0, scale: 1 },
       target: { x: 0, y: 0, scale: 1 },
@@ -39,6 +49,7 @@ describe('useCreateShape', () => {
     expect(elements).toHaveLength(1)
     expect(elements[0].type).toBe(ElementEnum.SHAPE)
     expect(elements[0]).toMatchObject({ shape: ShapeEnum.RECTANGLE })
+    expect(elements[0].createdBy).toBe(mockAuthResponse.user.id)
   })
 
   test('creates two rectangle shapes on canvas click', () => {
@@ -68,6 +79,19 @@ describe('useCreateShape', () => {
 
     const [first, second] = store.getState().elements
     expect(second.z > first.z).toBe(true)
+  })
+
+  test('does not create element without a current user', () => {
+    queryClient.setQueryData(currentUserQueryKey, null)
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }), {
+      wrapper,
+    })
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+    })
+
+    expect(store.getState().elements).toHaveLength(0)
   })
 
   test('creates element with selected color', () => {

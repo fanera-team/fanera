@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, getAccessToken } from '@/shared/api'
 import { mockAuthResponse } from '@/shared/api/test-fixtures'
-import { authQueryKey, useAuthQuery } from './auth-query'
+import { currentUserQueryKey, useCurrentUser } from './current-user-query'
 
 beforeEach(() => {
   vi.unstubAllGlobals()
@@ -17,7 +17,7 @@ afterEach(() => {
   clearAccessToken()
 })
 
-describe('useAuthQuery', () => {
+describe('useCurrentUser', () => {
   it('loads the session once and keeps only user data in the query cache', async () => {
     const fetchMock = vi.fn(
       async () =>
@@ -32,11 +32,11 @@ describe('useAuthQuery', () => {
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     )
 
-    const { result } = renderHook(() => useAuthQuery(), { wrapper })
+    const { result } = renderHook(() => useCurrentUser(), { wrapper })
     await waitFor(() => expect(result.current.data).toEqual(mockAuthResponse.user))
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
-    expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
+    expect(queryClient.getQueryData(currentUserQueryKey)).toEqual(mockAuthResponse.user)
   })
 })

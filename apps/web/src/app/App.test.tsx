@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { authQueryKey } from '@/features/auth'
 import { clearAccessToken, getAccessToken } from '@/shared/api'
 import { mockAuthResponse } from '@/shared/api/test-fixtures'
 import { i18n } from '@/shared/lib/i18n'
 import App from './App'
 import { router } from './router'
+import { currentUserQueryKey } from '@/entities/user'
 
 vi.mock('react-konva', async () => {
   const { forwardRef } = await import('react')
@@ -206,7 +206,7 @@ describe('App layout', () => {
       '/api/auth/logout',
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     )
-    await waitFor(() => expect(queryClient.getQueryData(authQueryKey)).toBeNull())
+    await waitFor(() => expect(queryClient.getQueryData(currentUserQueryKey)).toBeNull())
     expect(getAccessToken()).toBeNull()
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
@@ -242,7 +242,7 @@ describe('App layout', () => {
       await screen.findByText('Could not end the session on the server. Check your connection.'),
     ).toBeVisible()
     expect(router.state.location.pathname).toBe('/workspaces')
-    expect(queryClient.getQueryData(authQueryKey)).toEqual(mockAuthResponse.user)
+    expect(queryClient.getQueryData(currentUserQueryKey)).toEqual(mockAuthResponse.user)
     expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
   })
 })
