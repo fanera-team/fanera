@@ -1,6 +1,6 @@
 import type { BoardSummary, Workspace } from '@fanera/contracts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -207,10 +207,14 @@ describe('BoardsPage', () => {
 
   it('keeps the previous rows when the refresh after renaming fails and retries only the list', async () => {
     const renamed = { ...board, title: 'January release' }
+    let finishRefresh: (response: Response) => void = () => undefined
+    const pendingRefresh = new Promise<Response>((resolve) => {
+      finishRefresh = resolve
+    })
     const fetchBoards = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ items: [board], nextCursor: null }))
-      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockReturnValueOnce(pendingRefresh)
       .mockResolvedValueOnce(Response.json({ items: [renamed], nextCursor: null }))
     const updateBoard = vi.fn(() => Response.json({ ...renamed, workspaceId: workspace.id }))
     const fetchWorkspaces = vi.fn(() => Response.json({ items: [workspace] }))
@@ -231,6 +235,11 @@ describe('BoardsPage', () => {
     await user.type(title, renamed.title)
     await user.click(dialog.getByRole('button', { name: 'Save' }))
 
+    await waitFor(() => expect(fetchBoards).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('dialog', { name: 'Rename board' })).toBeVisible()
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    finishRefresh(new Response(null, { status: 503 }))
+
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh the board list')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Release plan/ })).toBeVisible()
@@ -242,6 +251,42 @@ describe('BoardsPage', () => {
     expect(fetchBoards).toHaveBeenCalledTimes(3)
     expect(updateBoard).toHaveBeenCalledTimes(1)
     expect(fetchWorkspaces).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the create dialog open until the refreshed list includes the new board', async () => {
+    let finishRefresh: (response: Response) => void = () => undefined
+    const pendingRefresh = new Promise<Response>((resolve) => {
+      finishRefresh = resolve
+    })
+    const created = { ...board, title: 'Architecture' }
+    const fetchBoards = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ items: [], nextCursor: null }))
+      .mockReturnValueOnce(pendingRefresh)
+    const createBoard = vi.fn(() =>
+      Response.json({ ...created, workspaceId: workspace.id }, { status: 201 }),
+    )
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url === '/api/workspaces') return Response.json({ items: [workspace] })
+      if (url === boardsUrl) return init?.method === 'POST' ? createBoard() : fetchBoards()
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const user = userEvent.setup()
+    renderBoardsPage()
+
+    expect(await screen.findByText('There are no boards in this workspace yet')).toBeVisible()
+    await user.click(await screen.findByRole('button', { name: 'Create board' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Create board' }))
+    await user.type(dialog.getByRole('textbox', { name: 'Board name' }), created.title)
+    await user.click(dialog.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(fetchBoards).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('dialog', { name: 'Create board' })).toBeVisible()
+    finishRefresh(Response.json({ items: [created], nextCursor: null }))
+
+    expect(await screen.findByRole('button', { name: /^Architecture/ })).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(createBoard).toHaveBeenCalledTimes(1)
   })
 
   it('does not expose the cached boards of a different account', async () => {

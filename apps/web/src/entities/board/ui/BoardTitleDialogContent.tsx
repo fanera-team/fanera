@@ -50,6 +50,14 @@ export function BoardTitleDialogContent({
   function requestErrorMessage(error: Error) {
     if (error instanceof TypeError) return t('errors:NETWORK')
     if (error instanceof ApiError) {
+      if (error.problem) {
+        return t(error.problem.code, {
+          ns: 'errors',
+          nsSeparator: false,
+          keySeparator: false,
+          defaultValue: t('errors:UNKNOWN'),
+        })
+      }
       if (error.status === 403) return t('errors:FORBIDDEN')
       if (error.status === 404) return t('errors:NOT_FOUND')
     }

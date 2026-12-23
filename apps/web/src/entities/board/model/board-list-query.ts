@@ -1,9 +1,13 @@
 import { infiniteQueryOptions, type QueryClient } from '@tanstack/react-query'
 import { getBoards } from '../api/get-boards'
 
+export const boardKeys = {
+  list: (userId: string, workspaceId: string) => ['boards', 'list', userId, workspaceId] as const,
+}
+
 export function boardListOptions(userId: string, workspaceId: string) {
   return infiniteQueryOptions({
-    queryKey: ['boards', 'list', userId, workspaceId] as const,
+    queryKey: boardKeys.list(userId, workspaceId),
     queryFn: ({ pageParam, signal }) => getBoards(workspaceId, { cursor: pageParam, signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -16,8 +20,8 @@ export async function refreshBoardList(
   userId: string,
   workspaceId: string,
 ) {
-  const listFilter = { queryKey: boardListOptions(userId, workspaceId).queryKey, exact: true }
+  const listFilter = { queryKey: boardKeys.list(userId, workspaceId), exact: true }
   // Replace any list request started before the mutation completed.
   await queryClient.cancelQueries(listFilter)
-  void queryClient.invalidateQueries(listFilter)
+  return queryClient.invalidateQueries(listFilter)
 }

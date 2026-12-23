@@ -101,3 +101,31 @@ it('locks the form during PATCH and keeps the edited title when permission is de
   expect(title).toHaveValue('  Project plan  ')
   expect(submit).toBeEnabled()
 })
+
+it.each([
+  { status: 429, code: 'RATE_LIMITED', message: 'Too many changes. Please try again later.' },
+  { status: 403, code: 'ui:boards.title', message: 'Something went wrong. Please try again.' },
+  { status: 404, code: null, message: 'Not found, or you do not have access.' },
+])(
+  'uses the localized error for status $status and code $code',
+  async ({ status, code, message }) => {
+    const response =
+      code === null
+        ? new Response(null, { status })
+        : Response.json(
+            { type: 'about:blank', title: 'Server message', status, code },
+            {
+              status,
+              headers: { 'Content-Type': 'application/problem+json' },
+            },
+          )
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const { user, dialog, title, submit } = await openDialog()
+
+    fireEvent.change(title, { target: { value: 'January release' } })
+    await user.click(submit)
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message)
+    expect(title).toHaveValue('January release')
+  },
+)

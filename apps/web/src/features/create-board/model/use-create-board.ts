@@ -15,8 +15,6 @@ export function useCreateBoard(userId: string, workspaceId: string, onCreated: (
   const mutationFilter = { mutationKey, exact: true }
   const mutation = useMutation({
     mutationKey,
-    networkMode: 'always',
-    retry: false,
     mutationFn: ({ body, key }: BoardAttempt) => createBoard(workspaceId, body, key),
     onSuccess: async () => {
       attempt.current = null

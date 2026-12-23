@@ -22,8 +22,8 @@ import {
   Icon,
   Input,
 } from '@/shared/components/ui'
+import { validationMessages } from '@/shared/lib/validation-messages'
 import { useCreateWorkspace } from '../model/use-create-workspace'
-import { workspaceValidationMessages } from '../model/workspace-messages'
 
 export function CreateWorkspaceDialog({ userId }: { userId: string }) {
   const { t } = useTranslation(['ui', 'common', 'errors'])
@@ -32,7 +32,7 @@ export function CreateWorkspaceDialog({ userId }: { userId: string }) {
   const form = useForm<CreateWorkspaceBody>({
     defaultValues: { name: '' },
     resolver: zodResolver(createWorkspaceBodySchema, {
-      error: workspaceValidationMessages(tValidation),
+      error: validationMessages(tValidation),
     }),
   })
   const create = useCreateWorkspace(userId, () => {

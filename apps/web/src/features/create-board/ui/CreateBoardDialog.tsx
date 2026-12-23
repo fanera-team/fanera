@@ -29,7 +29,10 @@ export function CreateBoardDialog({
           details.cancel()
           return
         }
-        if (!nextOpen) create.resetError()
+        if (!nextOpen) {
+          form.reset()
+          create.resetError()
+        }
         setOpen(nextOpen)
       }}
     >
