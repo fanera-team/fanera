@@ -232,14 +232,14 @@ describe('BoardsPage', () => {
     expect(fetchBoards).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the previous rows when the refresh after renaming fails and retries only the list', async () => {
+  it.each(['HTTP 503', 'a timeout'])('keeps rows and retries after %s', async (failure) => {
     const renamed = { ...board, title: 'January release' }
     let finishRefresh: (response: Response) => void = () => undefined
     const pendingRefresh = new Promise<Response>((resolve) => {
       finishRefresh = resolve
     })
     const fetchBoards = vi
-      .fn()
+      .fn<(signal: AbortSignal | null | undefined) => Promise<Response>>()
       .mockResolvedValueOnce(Response.json({ items: [board], nextCursor: null }))
       .mockReturnValueOnce(pendingRefresh)
       .mockResolvedValueOnce(Response.json({ items: [renamed], nextCursor: null }))
@@ -247,7 +247,7 @@ describe('BoardsPage', () => {
     const fetchWorkspaces = vi.fn(() => Response.json({ items: [workspace] }))
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
       if (url === '/api/workspaces') return fetchWorkspaces()
-      if (url === boardsUrl) return fetchBoards()
+      if (url === boardsUrl) return fetchBoards(init?.signal)
       if (url === `/api/boards/${board.id}` && init?.method === 'PATCH') return updateBoard()
       throw new Error(`Unexpected request: ${url}`)
     })
@@ -260,12 +260,28 @@ describe('BoardsPage', () => {
     const title = dialog.getByRole('textbox', { name: 'Board name' })
     await user.clear(title)
     await user.type(title, renamed.title)
-    await user.click(dialog.getByRole('button', { name: 'Save' }))
+    const save = dialog.getByRole('button', { name: 'Save' })
 
-    await waitFor(() => expect(fetchBoards).toHaveBeenCalledTimes(2))
-    expect(screen.getByRole('dialog', { name: 'Rename board' })).toBeVisible()
-    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
-    finishRefresh(new Response(null, { status: 503 }))
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      await user.click(save)
+      await waitFor(() => expect(fetchBoards).toHaveBeenCalledTimes(2))
+      expect(screen.getByRole('dialog', { name: 'Rename board' })).toBeVisible()
+      expect(save).toBeDisabled()
+
+      if (failure === 'a timeout') {
+        const expireRequest = timers.mock.calls.find(([, delay]) => delay === 15_000)?.[0]
+        if (typeof expireRequest !== 'function') throw new Error('Board list timeout was not set')
+        await act(async () => {
+          expireRequest()
+        })
+        expect(fetchBoards.mock.calls[1]?.[0]?.aborted).toBe(true)
+      } else {
+        finishRefresh(new Response(null, { status: 503 }))
+      }
+    } finally {
+      timers.mockRestore()
+    }
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh the board list')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

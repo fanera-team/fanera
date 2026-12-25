@@ -28,3 +28,12 @@ it.each([
 ])('maps %s to "%s"', (error, message) => {
   expect(getRequestErrorMessage(error, t, fallback)).toBe(message)
 })
+
+it.each(['NOT_FOUND', 'UNKNOWN_BOARD', 'RATE_LIMITED'])(
+  'uses the not-found message for HTTP 404 with problem code %s',
+  (code) => {
+    const error = new ApiError(404, { type: 'about:blank', title: 'Missing', status: 404, code })
+
+    expect(getRequestErrorMessage(error, t, fallback)).toBe(t('NOT_FOUND'))
+  },
+)

@@ -124,6 +124,7 @@ it.each([
   { status: 429, code: 'RATE_LIMITED', message: 'Too many changes. Please try again later.' },
   { status: 403, code: 'ui:boards.title', message: 'Something went wrong. Please try again.' },
   { status: 404, code: null, message: 'Not found, or you do not have access.' },
+  { status: 404, code: 'UNKNOWN_BOARD', message: 'Not found, or you do not have access.' },
 ])(
   'uses the localized error for status $status and code $code',
   async ({ status, code, message }) => {
