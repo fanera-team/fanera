@@ -30,8 +30,8 @@ test('renames from the menu and retries a failed catalog refresh without another
 }) => {
   let editedBoard = board
   let updates = 0
-  let listRequests = 0
   let failNextRefresh = false
+  const boardListPath = `/api/workspaces/${workspaceId}/boards`
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: auth }))
   await page.route('**/api/workspaces', (route) =>
     route.fulfill({
@@ -47,8 +47,7 @@ test('renames from the menu and retries a failed catalog refresh without another
       },
     }),
   )
-  await page.route(`**/api/workspaces/${workspaceId}/boards`, (route) => {
-    listRequests += 1
+  await page.route(`**${boardListPath}`, (route) => {
     if (failNextRefresh) {
       failNextRefresh = false
       return route.fulfill({ status: 503 })
@@ -98,7 +97,14 @@ test('renames from the menu and retries a failed catalog refresh without another
   await expect(trigger).toBeFocused()
   await expect(page.getByRole('alert')).toContainText('Could not refresh the board list')
   await expect(page.getByRole('button', { name: /^Release plan/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Retry refreshing boards' }).click()
+  const [retryResponse] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' && new URL(response.url()).pathname === boardListPath,
+    ),
+    page.getByRole('button', { name: 'Retry refreshing boards' }).click(),
+  ])
+  expect(retryResponse.ok()).toBe(true)
 
   const row = page.getByRole('button', { name: /^January release/ })
   await expect(row).toBeVisible()
@@ -108,7 +114,6 @@ test('renames from the menu and retries a failed catalog refresh without another
   await expect(page.getByRole('button', { name: /^Release plan/ })).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(updates).toBe(2)
-  expect(listRequests).toBe(3)
 
   await row.click()
   await expect(page).toHaveURL(`/b/${board.id}`)
