@@ -1,5 +1,5 @@
 import { updateBoardBodySchema, type BoardSummary } from '@fanera/contracts'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentProps } from 'react'
 import { useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { BoardTitleDialogContent, useBoardTitleForm } from '@/entities/board'
@@ -29,6 +29,16 @@ export function RenameBoardMenu({
   const form = useBoardTitleForm(updateBoardBodySchema)
   const title = useWatch({ control: form.control, name: 'title' })
   const rename = useRenameBoard(userId, workspaceId, board.id, () => setOriginalTitle(null))
+
+  const handleOpenChange: ComponentProps<typeof Dialog>['onOpenChange'] = (open, details) => {
+    if (open) return
+    if (rename.isPending) {
+      details.cancel()
+      return
+    }
+    rename.resetError()
+    setOriginalTitle(null)
+  }
 
   return (
     <>
@@ -61,15 +71,7 @@ export function RenameBoardMenu({
       <Dialog
         open={originalTitle !== null}
         closeOnOutsideClick={!rename.isPending}
-        onOpenChange={(open, details) => {
-          if (open) return
-          if (rename.isPending) {
-            details.cancel()
-            return
-          }
-          rename.resetError()
-          setOriginalTitle(null)
-        }}
+        onOpenChange={handleOpenChange}
       >
         <BoardTitleDialogContent
           form={form}

@@ -25,12 +25,13 @@ const viewerBoard = boardSchema.parse({
 
 test.use({ locale: 'en-US' })
 
-test('renames a board from its menu, recovers from an error and refreshes the catalog', async ({
+test('renames from the menu and retries a failed catalog refresh without another PATCH', async ({
   page,
 }) => {
   let editedBoard = board
   let updates = 0
   let listRequests = 0
+  let failNextRefresh = false
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: auth }))
   await page.route('**/api/workspaces', (route) =>
     route.fulfill({
@@ -48,6 +49,10 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
   )
   await page.route(`**/api/workspaces/${workspaceId}/boards`, (route) => {
     listRequests += 1
+    if (failNextRefresh) {
+      failNextRefresh = false
+      return route.fulfill({ status: 503 })
+    }
     const items = updates > 1 ? [editedBoard, viewerBoard] : [viewerBoard, editedBoard]
     return route.fulfill({ json: { items, nextCursor: null } })
   })
@@ -64,6 +69,7 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
       return
     }
     editedBoard = { ...board, title: body.title, updatedAt: '2026-12-17T12:10:00Z' }
+    failNextRefresh = true
     await route.fulfill({ json: editedBoard })
   })
 
@@ -89,16 +95,20 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
   await save.click()
 
   await expect(dialog).toBeHidden()
-  const updatedTrigger = page.getByRole('button', { name: 'Actions for January release' })
-  await expect(updatedTrigger).toBeFocused()
+  await expect(trigger).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText('Could not refresh the board list')
+  await expect(page.getByRole('button', { name: /^Release plan/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Retry refreshing boards' }).click()
+
   const row = page.getByRole('button', { name: /^January release/ })
   await expect(row).toBeVisible()
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText(
     'January release',
   )
   await expect(page.getByRole('button', { name: /^Release plan/ })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   expect(updates).toBe(2)
-  expect(listRequests).toBeGreaterThan(1)
+  expect(listRequests).toBe(3)
 
   await row.click()
   await expect(page).toHaveURL(`/b/${board.id}`)

@@ -157,6 +157,33 @@ describe('BoardsPage', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
   })
 
+  it('keeps the first page on a pagination error and retries the same cursor', async () => {
+    const cursor = 'next-page'
+    const nextBoard = { ...board, id: workspace.id, title: 'Workshop' }
+    const fetchBoards = mockBoardList(() => Response.json({ items: [nextBoard], nextCursor: null }))
+    fetchBoards
+      .mockImplementationOnce(() => Response.json({ items: [board], nextCursor: cursor }))
+      .mockImplementationOnce(() => new Response(null, { status: 503 }))
+    const user = userEvent.setup()
+    renderBoardsPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Load more' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load the next page of boards',
+    )
+    expect(screen.getByRole('button', { name: /^Release plan/ })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Release plan/ })).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(fetchBoards.mock.calls).toEqual([
+      [boardsUrl],
+      [`${boardsUrl}?cursor=${cursor}`],
+      [`${boardsUrl}?cursor=${cursor}`],
+    ])
+  })
+
   it('shows a single message for missing workspace or access', async () => {
     mockBoardList(() => new Response(null, { status: 404 }))
     renderBoardsPage()
@@ -241,7 +268,7 @@ describe('BoardsPage', () => {
     finishRefresh(new Response(null, { status: 503 }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh the board list')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: /^Release plan/ })).toBeVisible()
 
     await user.click(screen.getByRole('button', { name: 'Retry refreshing boards' }))
@@ -285,7 +312,7 @@ describe('BoardsPage', () => {
     finishRefresh(Response.json({ items: [created], nextCursor: null }))
 
     expect(await screen.findByRole('button', { name: /^Architecture/ })).toBeVisible()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(createBoard).toHaveBeenCalledTimes(1)
   })
 

@@ -22,7 +22,7 @@ const workspace = {
 
 test.use({ locale: 'en-US' })
 
-test('retries with the same key after a lost response and opens the newly listed board', async ({
+test('retries with the same key after a lost response and reopening the dialog', async ({
   page,
 }) => {
   const stored = new Map<string, Board>()
@@ -79,8 +79,12 @@ test('retries with the same key after a lost response and opens the newly listed
 
   await expect(dialog.getByRole('alert')).toContainText('Could not reach the server')
   await expect(title).toHaveValue('  Architecture  ')
-  await title.fill('Architecture')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await trigger.click()
+  await expect(title).toHaveValue('')
   await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await title.fill('Architecture')
   await submit.click()
 
   await expect(dialog).toBeHidden()

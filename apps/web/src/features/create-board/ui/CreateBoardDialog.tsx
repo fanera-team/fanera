@@ -1,5 +1,5 @@
 import { createBoardBodySchema } from '@fanera/contracts'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BoardTitleDialogContent, useBoardTitleForm } from '@/entities/board'
 import { Button, Dialog, DialogTrigger, Icon } from '@/shared/components/ui'
@@ -20,22 +20,20 @@ export function CreateBoardDialog({
     setOpen(false)
   })
 
+  const handleOpenChange: ComponentProps<typeof Dialog>['onOpenChange'] = (nextOpen, details) => {
+    if (!nextOpen && create.isPending) {
+      details.cancel()
+      return
+    }
+    if (!nextOpen) {
+      form.reset()
+      create.resetError()
+    }
+    setOpen(nextOpen)
+  }
+
   return (
-    <Dialog
-      open={open}
-      closeOnOutsideClick={!create.isPending}
-      onOpenChange={(nextOpen, details) => {
-        if (!nextOpen && create.isPending) {
-          details.cancel()
-          return
-        }
-        if (!nextOpen) {
-          form.reset()
-          create.resetError()
-        }
-        setOpen(nextOpen)
-      }}
-    >
+    <Dialog open={open} closeOnOutsideClick={!create.isPending} onOpenChange={handleOpenChange}>
       <DialogTrigger render={<Button type="button" className="min-w-43.75" />}>
         <Icon name="plus" />
         {t('boards.create.title')}

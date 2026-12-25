@@ -102,6 +102,24 @@ it('locks the form during PATCH and keeps the edited title when permission is de
   expect(submit).toBeEnabled()
 })
 
+it('clears the request error when the title is edited after a failed PATCH', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 403 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const { user, dialog, title, submit } = await openDialog()
+
+  await user.clear(title)
+  await user.type(title, 'January release')
+  await user.click(submit)
+  expect(await dialog.findByRole('alert')).toHaveTextContent('You do not have permission')
+
+  await user.type(title, ' plan')
+
+  await waitFor(() => expect(dialog.queryByRole('alert')).not.toBeInTheDocument())
+  expect(title).toHaveValue('January release plan')
+  expect(submit).toBeEnabled()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
 it.each([
   { status: 429, code: 'RATE_LIMITED', message: 'Too many changes. Please try again later.' },
   { status: 403, code: 'ui:boards.title', message: 'Something went wrong. Please try again.' },

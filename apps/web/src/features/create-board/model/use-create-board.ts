@@ -1,7 +1,8 @@
 import type { CreateBoardBody } from '@fanera/contracts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { createBoard, refreshBoardList } from '@/entities/board'
+import { useGuardedMutation } from '@/shared/lib/hooks/use-guarded-mutation'
 
 interface BoardAttempt {
   body: CreateBoardBody
@@ -11,31 +12,18 @@ interface BoardAttempt {
 export function useCreateBoard(userId: string, workspaceId: string, onCreated: () => void) {
   const queryClient = useQueryClient()
   const attempt = useRef<BoardAttempt | null>(null)
-  const mutationKey = ['boards', 'create', userId, workspaceId] as const
-  const mutationFilter = { mutationKey, exact: true }
-  const mutation = useMutation({
-    mutationKey,
-    mutationFn: ({ body, key }: BoardAttempt) => createBoard(workspaceId, body, key),
+  return useGuardedMutation({
+    mutationKey: ['boards', 'create', userId, workspaceId],
+    mutationFn: (body: CreateBoardBody) => {
+      if (attempt.current?.body.title !== body.title) {
+        attempt.current = { body, key: crypto.randomUUID() }
+      }
+      return createBoard(workspaceId, body, attempt.current.key)
+    },
     onSuccess: async () => {
       attempt.current = null
       await refreshBoardList(queryClient, userId, workspaceId)
       onCreated()
     },
   })
-
-  function submit(body: CreateBoardBody) {
-    if (queryClient.isMutating(mutationFilter)) return
-
-    if (attempt.current?.body.title !== body.title) {
-      attempt.current = { body, key: crypto.randomUUID() }
-    }
-
-    mutation.mutate(attempt.current)
-  }
-
-  function resetError() {
-    if (mutation.error && !queryClient.isMutating(mutationFilter)) mutation.reset()
-  }
-
-  return { submit, resetError, error: mutation.error, isPending: mutation.isPending }
 }
