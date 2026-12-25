@@ -70,6 +70,22 @@ describe('BoardRow', () => {
     expect(screen.getByTestId('board-preview')).toBeInTheDocument()
   })
 
+  it('показывает владельца и открывает доску с клавиатуры в каталоге', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    const { title, meta } = BASE
+
+    render(<BoardRow variant="catalog" title={title} meta={meta} owner="Fanera" onOpen={onOpen} />)
+
+    const row = screen.getByRole('button', { name: new RegExp(title) })
+    expect(row).toHaveTextContent(meta)
+    expect(row).toHaveTextContent('Fanera')
+    await user.tab()
+    expect(row).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(onOpen).toHaveBeenCalledOnce()
+  })
+
   it('не выводит блок участников без данных', () => {
     render(<BoardRow title={BASE.title} meta={BASE.meta} onOpen={vi.fn()} />)
 

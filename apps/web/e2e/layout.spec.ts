@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { authResponseSchema, workspaceListSchema } from '@fanera/contracts'
+import { authResponseSchema, boardListSchema, workspaceListSchema } from '@fanera/contracts'
 
 test.use({ locale: 'en-US', colorScheme: 'light' })
 
@@ -20,6 +20,20 @@ const mockWorkspaceList = workspaceListSchema.parse({
   ],
 })
 
+const boardId = '2d6d7df4-bedf-4f4a-9a9b-5066672e6e90'
+const mockBoardList = boardListSchema.parse({
+  items: [
+    {
+      id: boardId,
+      title: 'Release plan',
+      owner: mockAuthResponse.user,
+      myRole: 'owner',
+      updatedAt: '2026-12-09T12:00:00Z',
+    },
+  ],
+  nextCursor: null,
+})
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/refresh', async (route) => {
     await route.fulfill({
@@ -33,6 +47,12 @@ test.beforeEach(async ({ page }) => {
     expect(route.request().method()).toBe('GET')
     expect(headers.authorization).toBe(`Bearer ${mockAuthResponse.accessToken}`)
     await route.fulfill({ json: mockWorkspaceList })
+  })
+  await page.route(`**/api/workspaces/${workspaceId}/boards`, async (route) => {
+    const headers = await route.request().allHeaders()
+    expect(route.request().method()).toBe('GET')
+    expect(headers.authorization).toBe(`Bearer ${mockAuthResponse.accessToken}`)
+    await route.fulfill({ json: mockBoardList })
   })
 })
 
@@ -93,6 +113,7 @@ test('список воркспейсов доступен в обеих тем�
   await row.click()
   await expect(page).toHaveURL(`/w/${workspaceId}`)
   await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Release plan/ })).toBeVisible()
 })
 
 test('каталог досок открывается по прямой ссылке и сохраняет состояние Sidebar при переходе домой', async ({
@@ -119,12 +140,12 @@ test('доска использует общую навигацию и зани�
 
   const sidebar = page.getByRole('complementary', { name: 'Navigation' })
   const header = page.getByRole('banner')
-  const openBoard = page.getByRole('button', { name: 'Open board' })
+  const openBoard = page.getByRole('button', { name: /^Release plan/ })
   const closeSidebar = sidebar.getByRole('button', { name: 'Close sidebar' })
   await closeSidebar.click()
   await openBoard.click()
 
-  await expect(page).toHaveURL('/b/demo')
+  await expect(page).toHaveURL(`/b/${boardId}`)
   await expect(page.getByRole('main')).toHaveCount(1)
   await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible()
   await expect(header).toBeVisible()

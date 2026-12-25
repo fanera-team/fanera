@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { z } from 'zod'
 import { ApiError } from '@/shared/api'
+import { validationMessages } from '@/shared/lib/validation-messages'
 
 export function getAuthErrorKey(error: unknown): string {
   if (error instanceof ApiError) {
@@ -10,18 +11,20 @@ export function getAuthErrorKey(error: unknown): string {
 }
 
 export function authValidationMessages(t: TFunction<'validation'>): z.core.$ZodErrorMap {
+  const defaultMessage = validationMessages(t)
   return (issue) => {
     const field = issue.path?.[0]
     if (field === 'email') {
       return issue.input === '' ? t('required') : t('invalidEmail')
     }
-    if (issue.code === 'too_small') {
-      if (issue.input === '' || field === 'name' || issue.minimum === 1) return t('required')
+    if (
+      issue.code === 'too_small' &&
+      issue.input !== '' &&
+      field !== 'name' &&
+      issue.minimum !== 1
+    ) {
       return t('passwordMinLength', { length: String(issue.minimum) })
     }
-    if (issue.code === 'too_big') {
-      return t('maxLength', { length: String(issue.maximum) })
-    }
-    return t('invalidValue')
+    return defaultMessage(issue)
   }
 }

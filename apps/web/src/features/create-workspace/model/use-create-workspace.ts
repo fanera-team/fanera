@@ -1,7 +1,8 @@
 import type { CreateWorkspaceBody } from '@fanera/contracts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { createWorkspace, workspaceKeys } from '@/entities/workspace'
+import { useGuardedMutation } from '@/shared/lib/hooks/use-guarded-mutation'
 
 interface WorkspaceAttempt {
   body: CreateWorkspaceBody
@@ -11,11 +12,14 @@ interface WorkspaceAttempt {
 export function useCreateWorkspace(userId: string, onCreated: () => void) {
   const queryClient = useQueryClient()
   const attempt = useRef<WorkspaceAttempt | null>(null)
-  const mutationKey = ['workspaces', 'create', userId] as const
-  const mutationFilter = { mutationKey, exact: true }
-  const mutation = useMutation({
-    mutationKey,
-    mutationFn: ({ body, key }: WorkspaceAttempt) => createWorkspace(body, key),
+  return useGuardedMutation({
+    mutationKey: ['workspaces', 'create', userId],
+    mutationFn: (body: CreateWorkspaceBody) => {
+      if (attempt.current?.body.name !== body.name) {
+        attempt.current = { body, key: crypto.randomUUID() }
+      }
+      return createWorkspace(body, attempt.current.key)
+    },
     onSuccess: async () => {
       attempt.current = null
       const listFilter = { queryKey: workspaceKeys.list(userId), exact: true }
@@ -25,26 +29,4 @@ export function useCreateWorkspace(userId: string, onCreated: () => void) {
       onCreated()
     },
   })
-
-  function submit(body: CreateWorkspaceBody) {
-    // Block a second submit even before the pending state reaches the button.
-    if (queryClient.isMutating(mutationFilter)) return
-
-    if (attempt.current?.body.name !== body.name) {
-      attempt.current = { body, key: crypto.randomUUID() }
-    }
-
-    mutation.mutate(attempt.current)
-  }
-
-  function resetError() {
-    if (mutation.error && !queryClient.isMutating(mutationFilter)) mutation.reset()
-  }
-
-  return {
-    error: mutation.error,
-    isPending: mutation.isPending,
-    resetError,
-    submit,
-  }
 }

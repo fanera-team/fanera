@@ -11,12 +11,12 @@ const meta = {
     description: 'workspaces.emptyDescription',
     role: 'status',
   },
-  render: function Render({ title, description, role }) {
+  render: function Render({ title, description, role, size }) {
     const { t } = useTranslation('ui')
 
     return (
       <div className="bg-card border-border rounded-lg border">
-        <CatalogMessage title={t(title)} description={t(description)} role={role}>
+        <CatalogMessage title={t(title)} description={t(description)} role={role} size={size}>
           {role === 'alert' && (
             <Button type="button" variant="outline">
               {t('workspaces.retry')}
@@ -38,5 +38,14 @@ export const LoadError: Story = {
     title: 'workspaces.errorTitle',
     description: 'workspaces.errorDescription',
     role: 'alert',
+  },
+}
+
+export const BoardsError: Story = {
+  args: {
+    title: 'boards.errorTitle',
+    description: 'boards.errorDescription',
+    role: 'alert',
+    size: 'l',
   },
 }
