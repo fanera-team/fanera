@@ -1,23 +1,66 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import * as Y from 'yjs';
+import { errorMessage } from '../infra/error-message.js';
+import {
+  type ChannelListener,
+  RedisSubscriberService,
+} from '../infra/redis/redis-subscriber.service.js';
+import {
+  collabDocChannel,
+  parseCollabDocUpdate,
+} from './collab-doc-channel.js';
+import { DocumentLoader } from './document-loader.service.js';
 
 type BoardDocument = {
-  doc: Y.Doc;
-  /** Сколько правок этот процесс принял в память: номер «всё, что в памяти». */
+  /** null, пока грузится */
+  doc: Y.Doc | null;
+  /** правки соседей, пришедшие во время загрузки */
+  buffered: Uint8Array[];
+  /** сколько правок приняли с момента загрузки */
   n: number;
+  /** id сокетов, у которых открыта доска */
+  holders: Set<string>;
+  onMessage: ChannelListener;
+  loaded: Promise<void>;
 };
 
 /**
- * Y.Doc открытых досок в памяти процесса. Загрузку снимка и лога,
- * выгрузку пустых досок и запись добавят #70/#71.
+ * Y.Doc открытых досок. Загружаем, когда пришёл первый сокет, выгружаем,
+ * когда ушёл последний.
  *
- * `n` — номер «всё, что сейчас в памяти» (Р-32, deep-dive §7): без буфера
- * записи это счётчик принятых правок. В #70/#71 его заменит `buffer.mark()`,
- * а смысл для клиента не изменится.
+ * `n` — номер «всё, что сейчас в памяти» (Р-32), в #71 его заменит
+ * `buffer.mark()`.
  */
 @Injectable()
 export class BoardDocumentsService {
+  private readonly logger = new Logger(BoardDocumentsService.name);
   private readonly documents = new Map<string, BoardDocument>();
+
+  constructor(
+    private readonly loader: DocumentLoader,
+    private readonly subscriber: RedisSubscriberService,
+  ) {}
+
+  /** На каждый open нужен close с тем же holderId. */
+  async open(boardId: string, holderId: string): Promise<void> {
+    const document = this.documents.get(boardId) ?? this.startLoading(boardId);
+    document.holders.add(holderId);
+
+    await document.loaded;
+  }
+
+  close(boardId: string, holderId: string): void {
+    const document = this.documents.get(boardId);
+    if (!document?.holders.delete(holderId) || document.holders.size > 0) {
+      return;
+    }
+
+    // TODO(#71): проверять, что буфер записи пуст. Пока в БД не пишем,
+    // поэтому документ с правками выгружать нельзя — потеряем их.
+    if (document.n > 0) return;
+
+    this.unload(boardId, document);
+  }
 
   /**
    * Применяет правку и возвращает её номер. `decodeUpdate` разбирает структуры
@@ -28,13 +71,12 @@ export class BoardDocumentsService {
    *
    * Известное ограничение #69 (принято сознательно): такой update приходит
    * только от намеренно подменённого клиента с ролью editor+ — обычный
-   * Yjs-клиент таких байтов не выдаёт. Атомарного отката у Yjs нет, а
-   * восстановление документа из снапшота и лога появится вместе с
-   * персистентностью (#70/#71); до тех пор частично применённая правка
-   * остаётся в памяти до перезапуска процесса.
+   * Yjs-клиент таких байтов не выдаёт. Атомарного отката у Yjs нет: частично
+   * применённая правка остаётся в памяти, пока документ не выгрузят
+   * и не прочитают из БД заново.
    */
   applyUpdate(boardId: string, update: Uint8Array): number {
-    const document = this.get(boardId);
+    const document = this.getLoaded(boardId);
 
     Y.decodeUpdate(update);
     Y.applyUpdate(document.doc, update);
@@ -45,7 +87,7 @@ export class BoardDocumentsService {
 
   /** Текущий номер: всё, что к этому моменту лежит в памяти. */
   mark(boardId: string): number {
-    return this.get(boardId).n;
+    return this.getLoaded(boardId).n;
   }
 
   /** Diff для клиента, который есть у сервера, но отсутствует у клиента
@@ -54,7 +96,7 @@ export class BoardDocumentsService {
     boardId: string,
     stateVector: Uint8Array,
   ): { update: Uint8Array; stateVector: Uint8Array; n: number } {
-    const document = this.get(boardId);
+    const document = this.getLoaded(boardId);
 
     return {
       update: Y.encodeStateAsUpdate(document.doc, stateVector),
@@ -63,14 +105,91 @@ export class BoardDocumentsService {
     };
   }
 
-  private get(boardId: string): BoardDocument {
-    let document = this.documents.get(boardId);
+  private startLoading(boardId: string): BoardDocument {
+    const document: BoardDocument = {
+      doc: null,
+      buffered: [],
+      n: 0,
+      holders: new Set(),
+      onMessage: (message) => this.onMessage(boardId, message),
+      loaded: Promise.resolve(),
+    };
+    this.documents.set(boardId, document);
 
-    if (!document) {
-      document = { doc: new Y.Doc(), n: 0 };
-      this.documents.set(boardId, document);
+    document.loaded = this.load(boardId, document).catch((error: unknown) => {
+      this.unload(boardId, document);
+      throw error;
+    });
+
+    return document;
+  }
+
+  private async load(boardId: string, document: BoardDocument): Promise<void> {
+    // Подписка до чтения, иначе потеряем правку, пришедшую между ними
+    await this.subscriber.subscribe(
+      collabDocChannel(boardId),
+      document.onMessage,
+    );
+    document.doc = await this.loader.load(boardId);
+
+    // пока грузились, все ушли
+    if (this.documents.get(boardId) !== document) return;
+    for (const update of document.buffered.splice(0)) {
+      this.applyFromNeighbour(boardId, update);
+    }
+  }
+
+  private unload(boardId: string, document: BoardDocument): void {
+    // доску могли уже открыть заново, новую запись не трогаем
+    if (this.documents.get(boardId) === document) {
+      this.documents.delete(boardId);
+    }
+    document.doc?.destroy();
+    void this.subscriber.unsubscribe(
+      collabDocChannel(boardId),
+      document.onMessage,
+    );
+  }
+
+  private onMessage(boardId: string, message: string): void {
+    let update: Uint8Array;
+    try {
+      update = parseCollabDocUpdate(message);
+    } catch (error) {
+      this.logger.warn(
+        `Invalid collab:doc message for board ${boardId}: ${errorMessage(error)}`,
+      );
+      return;
+    }
+
+    const document = this.documents.get(boardId);
+    if (!document) return;
+    if (document.doc) this.applyFromNeighbour(boardId, update);
+    else document.buffered.push(update);
+  }
+
+  private applyFromNeighbour(boardId: string, update: Uint8Array): void {
+    try {
+      this.applyUpdate(boardId, update);
+    } catch (error) {
+      this.logger.warn(
+        `Failed to apply collab:doc update for board ${boardId}: ${errorMessage(error)}`,
+      );
+    }
+  }
+
+  private getLoaded(boardId: string): BoardDocument & { doc: Y.Doc } {
+    const document = this.documents.get(boardId);
+    if (!isLoaded(document)) {
+      throw new Error(`Document of board ${boardId} is not open`);
     }
 
     return document;
   }
+}
+
+function isLoaded(
+  document: BoardDocument | undefined,
+): document is BoardDocument & { doc: Y.Doc } {
+  return document !== undefined && document.doc !== null;
 }
