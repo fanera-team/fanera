@@ -9,12 +9,15 @@ import {
 } from '@fanera/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import * as Y from 'yjs';
 import { CollabAppModule } from '../src/app/collab.module.js';
+import { BoardDocumentsService } from '../src/collab/board-documents.service.js';
 import { CollabGateway } from '../src/collab/collab.gateway.js';
+import { CollabRepository } from '../src/collab/collab.repository.js';
+import { DocumentLoader } from '../src/collab/document-loader.service.js';
 import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
@@ -40,6 +43,10 @@ describe('Collab-шлюз (e2e)', () => {
   beforeAll(async () => {
     redis.ping.mockResolvedValue(undefined);
 
+    await startApp();
+  });
+
+  async function startApp(): Promise<void> {
     const moduleRef = await Test.createTestingModule({
       imports: [CollabAppModule],
     })
@@ -55,11 +62,20 @@ describe('Collab-шлюз (e2e)', () => {
 
     prisma = app.get(PrismaService);
     accessTokens = app.get(AccessTokenService);
-  });
+  }
 
   afterEach(async () => {
     // Порядок важен из-за FK: ссылки → участники доски → доски → воркспейсы → пользователи.
     const user = { email: { endsWith: EMAIL_DOMAIN } };
+
+    // collab не связана с core внешними ключами: журнал чистим отдельно.
+    const boards = await prisma.board.findMany({
+      where: { owner: user },
+      select: { id: true },
+    });
+    await prisma.boardUpdate.deleteMany({
+      where: { boardId: { in: boards.map(({ id }) => id) } },
+    });
 
     await prisma.boardLinkMember.deleteMany({ where: { user } });
     await prisma.shareLink.deleteMany({ where: { creator: user } });
@@ -404,6 +420,131 @@ describe('Collab-шлюз (e2e)', () => {
     const serverDoc = new Y.Doc();
     Y.applyUpdate(serverDoc, (after as { update: Uint8Array }).update);
     expect(serverDoc.getMap('board').size).toBe(0);
+  });
+
+  /** Правка в журнале: в приложении её туда запишет буфер из #71. */
+  async function saveUpdate(boardId: string, update: Uint8Array) {
+    await app
+      .get(CollabRepository)
+      .insertUpdates(
+        boardId,
+        update,
+        'instance-1',
+        createHash('sha256').update(update).digest(),
+      );
+  }
+
+  async function readSticker(socket: ClientSocket): Promise<unknown> {
+    const sync = await syncStep1(socket, stateVector());
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, (sync as { update: Uint8Array }).update);
+    return doc.getMap('board').get('sticker');
+  }
+
+  it('AC-8.1: правка на месте, если закрыть доску и открыть её снова', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const options = { token: owner.token, boardId: board.id };
+
+    const first = await connect(options);
+    await docUpdate(first, stickerUpdate('saved'));
+    first.close();
+
+    const second = await connect(options);
+    await expect(readSticker(second)).resolves.toBe('saved');
+  });
+
+  it('AC-8.2: после перезапуска сервера доска собирается из БД', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const options = { token: owner.token, boardId: board.id };
+    await saveUpdate(board.id, stickerUpdate('persisted'));
+
+    const before = await connect(options);
+    await expect(readSticker(before)).resolves.toBe('persisted');
+    before.close();
+
+    await app.close();
+    await startApp();
+
+    const after = await connect(options);
+    await expect(readSticker(after)).resolves.toBe('persisted');
+  });
+
+  it('выгружает документ, когда доску закрыл последний участник', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const options = { token: owner.token, boardId: board.id };
+    const documents = app.get(BoardDocumentsService);
+
+    const first = await connect(options);
+    const second = await connect(options);
+
+    first.close();
+    // Второй сокет ещё на доске: документ должен отвечать.
+    await expect(syncStep1(second, stateVector())).resolves.toMatchObject({
+      n: 0,
+    });
+
+    second.close();
+    await vi.waitFor(() =>
+      expect(() => documents.mark(board.id)).toThrow('is not open'),
+    );
+  });
+
+  it('не держит документ, если клиент ушёл во время загрузки', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const documents = app.get(BoardDocumentsService);
+    const loader = app.get(DocumentLoader);
+
+    let finishLoading: (doc: Y.Doc) => void = () => undefined;
+    const load = vi.spyOn(loader, 'load').mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishLoading = resolve;
+      }),
+    );
+    const close = vi.spyOn(documents, 'close');
+
+    try {
+      const socket: ClientSocket = io(url, {
+        path: '/collab/socket.io',
+        transports: ['websocket'],
+        auth: { token: owner.token },
+        query: { boardId: board.id },
+        extraHeaders: { origin: WEB_ORIGIN },
+      });
+      sockets.push(socket);
+      await vi.waitFor(() => expect(load).toHaveBeenCalled());
+
+      socket.close();
+      await vi.waitFor(() => expect(close).toHaveBeenCalled());
+      finishLoading(new Y.Doc());
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(() => documents.mark(board.id)).toThrow('is not open');
+    } finally {
+      load.mockRestore();
+      close.mockRestore();
+    }
+  });
+
+  it('сбой загрузки — отказ подключения без подробностей, следующая попытка проходит', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const options = { token: owner.token, boardId: board.id };
+    const load = vi
+      .spyOn(app.get(DocumentLoader), 'load')
+      .mockRejectedValueOnce(new Error('secret db details'));
+
+    try {
+      await expect(connectExpectError(options)).resolves.toEqual({
+        message: 'INTERNAL',
+        data: undefined,
+      });
+    } finally {
+      load.mockRestore();
+    }
+
+    const socket = await connect(options);
+    await expect(syncStep1(socket, stateVector())).resolves.toMatchObject({
+      n: 0,
+    });
   });
 
   it('подключает сокет в комнаты board, user и board:user', async () => {

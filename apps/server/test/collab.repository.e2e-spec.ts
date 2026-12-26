@@ -4,11 +4,10 @@ import type { TestingModule } from '@nestjs/testing';
 import { createHash, randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import { CollabRepository } from '../src/collab/collab.repository.js';
-import { CollabModule } from '../src/collab/collab.module.js';
+import { CollabStorageModule } from '../src/collab/collab-storage.module.js';
 import { envSchema } from '../src/config/env.schema.js';
-import { Prisma } from '../src/generated/prisma/client.js';
-import { PrismaModule } from '../src/infra/prisma/prisma.module.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { gateFirstQuery } from './fixtures/gate-first-query.js';
 
 // Настоящий Postgres: контейнер testcontainers, миграции — test/global-setup.ts.
 // Redis и HTTP здесь не нужны: проверяем только запросы репозитория.
@@ -32,8 +31,7 @@ describe('CollabRepository (e2e)', () => {
           ignoreEnvFile: true,
           validationSchema: envSchema,
         }),
-        PrismaModule,
-        CollabModule,
+        CollabStorageModule,
       ],
     }).compile();
     await moduleRef.init();
@@ -287,71 +285,4 @@ function sha256(value: Uint8Array): Uint8Array<ArrayBuffer> {
 function hex(value: Uint8Array | null | undefined): string {
   if (value === null || value === undefined) return '';
   return Buffer.from(value).toString('hex');
-}
-
-/**
- * Проксирует PrismaService так, чтобы транзакция загрузчика остановилась
- * после первого запроса к boardDocument/boardUpdate. Это позволяет
- * детерминированно закоммитить компакцию между двумя SELECT.
- */
-function gateFirstQuery(
-  prisma: PrismaService,
-  onFirstQueryDone: () => void,
-  waitAfterFirstQuery: Promise<void>,
-): PrismaService {
-  let queryCount = 0;
-
-  const interceptDelegate = (delegate: object) =>
-    new Proxy(delegate, {
-      get(target, property, receiver) {
-        const value = Reflect.get(target, property, receiver);
-        if (typeof value !== 'function') {
-          return value;
-        }
-        return async (...args: unknown[]) => {
-          const result: unknown = await Reflect.apply(value, target, args);
-          if (++queryCount === 1) {
-            onFirstQueryDone();
-            await waitAfterFirstQuery;
-          }
-          return result;
-        };
-      },
-    });
-
-  const interceptTransaction = (tx: Prisma.TransactionClient) =>
-    new Proxy(tx, {
-      get(target, property, receiver) {
-        if (property === 'boardDocument' || property === 'boardUpdate') {
-          const delegate: unknown = Reflect.get(target, property, receiver);
-          if (typeof delegate === 'object' && delegate !== null) {
-            return interceptDelegate(delegate);
-          }
-        }
-        const value = Reflect.get(target, property, receiver);
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
-
-  return new Proxy(prisma, {
-    get(target, property, receiver) {
-      if (property === '$transaction') {
-        return (
-          callback: (tx: Prisma.TransactionClient) => Promise<unknown>,
-          options?: {
-            isolationLevel?: Prisma.TransactionIsolationLevel;
-            maxWait?: number;
-            timeout?: number;
-          },
-        ) =>
-          target.$transaction(
-            (tx) => callback(interceptTransaction(tx)),
-            options,
-          );
-      }
-
-      const value = Reflect.get(target, property, receiver);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  }) as PrismaService;
 }

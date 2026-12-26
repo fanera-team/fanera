@@ -114,9 +114,10 @@ docker run --rm --network fanera_default \
 - `src/configure-app.ts` — всё, что настраивается на уровне приложения: префикс `/api`, helmet, CORS, глобальная валидация и Swagger. Его же вызывают e2e-тесты, поэтому новые глобальные настройки добавляются сюда, а не в точку входа.
 - `src/config/env.schema.ts` — Zod-схема переменных окружения. Проверяется при старте: с некорректным `.env` ни одна роль не запустится и напишет, что не так.
 - `src/common/` — сквозные вещи, не принадлежащие фичам: `filters/` (ошибки HTTP → `Problem`), `pipes/` (Zod-валидация входных данных) и `openapi/` (общая настройка и декораторы Swagger).
-- `src/infra/` — подключения к внешним сервисам: `prisma/` (`PrismaService`, Postgres через Prisma), `redis/` (`ioredis`), `bullmq/` (общий Redis-коннект, реестр очередей и правила jobId; процессоры подключаются только в worker-роли), `metrics/` (`/metrics`: пока заглушка, prom-client подключим в T3-05), `logger.ts` (JSON при `NODE_ENV=production`, текст локально; секреты маскируются).
+- `src/infra/` — подключения к внешним сервисам: `prisma/` (`PrismaService`, Postgres через Prisma), `redis/` (`ioredis`: `RedisService` — команды, `RedisSubscriberService` — отдельное соединение для Pub/Sub, нужно только collab), `bullmq/` (общий Redis-коннект, реестр очередей и правила jobId; процессоры подключаются только в worker-роли), `metrics/` (`/metrics`: пока заглушка, prom-client подключим в T3-05), `logger.ts` (JSON при `NODE_ENV=production`, текст локально; секреты маскируются).
 - `prisma/` — схема БД (`schema.prisma`), миграции и seed. `prisma7.config.ts` — настройки Prisma CLI.
 - `src/generated/prisma/` — сгенерированный клиент Prisma, в git не хранится.
+- `src/collab/` — WebSocket-шлюз и документы досок. `BoardDocumentsService` держит `Y.Doc` открытых досок, `DocumentLoader` собирает документ из БД. Загрузчик и репозиторий лежат в `CollabStorageModule`: worker импортирует его, а не `CollabModule` со шлюзом. Документ читаем только через `DocumentLoader` (Р-34).
 - `src/health/` — `GET /health`: пингует Postgres и Redis с таймаутом 2 с; `200` — всё доступно, `503` — нет.
 
 ### BullMQ
