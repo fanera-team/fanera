@@ -1,6 +1,6 @@
 export { createBoard } from './api/create-board'
 export { updateBoard } from './api/update-board'
-export { boardListOptions, refreshBoardList } from './model/board-list-query'
+export { boardKeys, boardListOptions, refreshBoardList } from './model/board-list-query'
 export { boardQueryOptions } from './model/board-query'
 export { useBoardTitleForm } from './model/use-board-title-form'
 export { BoardRow } from './ui/BoardRow'

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -82,7 +82,7 @@ it('убирает ошибку при правке и закрытии, сох�
   expect(await dialog.findByRole('alert')).toBeVisible()
 
   await user.click(dialog.getByRole('button', { name: 'Отмена' }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await user.click(trigger)
   const reopened = within(screen.getByRole('dialog', { name: 'Создать пространство' }))
   expect(reopened.queryByRole('alert')).not.toBeInTheDocument()

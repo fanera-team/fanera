@@ -25,12 +25,7 @@ const viewerBoard = boardSchema.parse({
 
 test.use({ locale: 'en-US' })
 
-test('renames a board from its menu, recovers from an error and refreshes the catalog', async ({
-  page,
-}) => {
-  let editedBoard = board
-  let updates = 0
-  let listRequests = 0
+test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: auth }))
   await page.route('**/api/workspaces', (route) =>
     route.fulfill({
@@ -46,8 +41,20 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
       },
     }),
   )
-  await page.route(`**/api/workspaces/${workspaceId}/boards`, (route) => {
-    listRequests += 1
+})
+
+test('renames from the menu and retries a failed catalog refresh without another PATCH', async ({
+  page,
+}) => {
+  let editedBoard = board
+  let updates = 0
+  let failNextRefresh = false
+  const boardListPath = `/api/workspaces/${workspaceId}/boards`
+  await page.route(`**${boardListPath}`, (route) => {
+    if (failNextRefresh) {
+      failNextRefresh = false
+      return route.fulfill({ status: 503 })
+    }
     const items = updates > 1 ? [editedBoard, viewerBoard] : [viewerBoard, editedBoard]
     return route.fulfill({ json: { items, nextCursor: null } })
   })
@@ -68,6 +75,7 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
       return
     }
     editedBoard = { ...board, title: body.title, updatedAt: '2026-12-17T12:10:00Z' }
+    failNextRefresh = true
     await route.fulfill({ json: editedBoard })
   })
 
@@ -93,17 +101,48 @@ test('renames a board from its menu, recovers from an error and refreshes the ca
   await save.click()
 
   await expect(dialog).toBeHidden()
-  const updatedTrigger = page.getByRole('button', { name: 'Actions for January release' })
-  await expect(updatedTrigger).toBeFocused()
+  await expect(trigger).toBeFocused()
+  await expect(page.getByRole('alert')).toContainText('Could not refresh the board list')
+  await expect(page.getByRole('button', { name: /^Release plan/ })).toBeVisible()
+  const [retryResponse] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' && new URL(response.url()).pathname === boardListPath,
+    ),
+    page.getByRole('button', { name: 'Retry refreshing boards' }).click(),
+  ])
+  expect(retryResponse.ok()).toBe(true)
+
   const row = page.getByRole('button', { name: /^January release/ })
   await expect(row).toBeVisible()
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText(
     'January release',
   )
   await expect(page.getByRole('button', { name: /^Release plan/ })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   expect(updates).toBe(2)
-  expect(listRequests).toBeGreaterThan(1)
 
   await row.click()
   await expect(page).toHaveURL(`/b/${board.id}`)
 })
+
+for (const width of [834, 1440]) {
+  test(`keeps the rename menu in view with a long board title at ${width}px`, async ({ page }) => {
+    const title = 'W'.repeat(150)
+    await page.setViewportSize({ width, height: 900 })
+    await page.route(`**/api/workspaces/${workspaceId}/boards`, (route) =>
+      route.fulfill({ json: { items: [{ ...board, title }], nextCursor: null } }),
+    )
+
+    await page.goto(`/w/${workspaceId}`)
+
+    const trigger = page.getByRole('button', { name: `Actions for ${title}` })
+    await expect(trigger).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+
+    await trigger.click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Rename board' })
+    await expect(dialog.getByRole('textbox', { name: 'Board name' })).toHaveValue(title)
+  })
+}

@@ -101,3 +101,50 @@ it('locks the form during PATCH and keeps the edited title when permission is de
   expect(title).toHaveValue('  Project plan  ')
   expect(submit).toBeEnabled()
 })
+
+it('clears the request error when the title is edited after a failed PATCH', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 403 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const { user, dialog, title, submit } = await openDialog()
+
+  await user.clear(title)
+  await user.type(title, 'January release')
+  await user.click(submit)
+  expect(await dialog.findByRole('alert')).toHaveTextContent('You do not have permission')
+
+  await user.type(title, ' plan')
+
+  await waitFor(() => expect(dialog.queryByRole('alert')).not.toBeInTheDocument())
+  expect(title).toHaveValue('January release plan')
+  expect(submit).toBeEnabled()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  { status: 429, code: 'RATE_LIMITED', message: 'Too many changes. Please try again later.' },
+  { status: 403, code: 'ui:boards.title', message: 'Something went wrong. Please try again.' },
+  { status: 404, code: null, message: 'Not found, or you do not have access.' },
+  { status: 404, code: 'UNKNOWN_BOARD', message: 'Not found, or you do not have access.' },
+])(
+  'uses the localized error for status $status and code $code',
+  async ({ status, code, message }) => {
+    const response =
+      code === null
+        ? new Response(null, { status })
+        : Response.json(
+            { type: 'about:blank', title: 'Server message', status, code },
+            {
+              status,
+              headers: { 'Content-Type': 'application/problem+json' },
+            },
+          )
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const { user, dialog, title, submit } = await openDialog()
+
+    fireEvent.change(title, { target: { value: 'January release' } })
+    await user.click(submit)
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message)
+    expect(title).toHaveValue('January release')
+  },
+)

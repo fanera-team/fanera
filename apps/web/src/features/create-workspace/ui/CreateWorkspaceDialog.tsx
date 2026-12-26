@@ -21,8 +21,8 @@ import {
   Input,
 } from '@/shared/components/ui'
 import { routes } from '@/shared/config/routes'
+import { validationMessages } from '@/shared/lib/validation-messages'
 import { useCreateWorkspace } from '../model/use-create-workspace'
-import { workspaceValidationMessages } from '../model/workspace-messages'
 
 export interface CreateWorkspaceDialogProps {
   userId: string
@@ -48,7 +48,7 @@ export function CreateWorkspaceDialog({
   const form = useForm<CreateWorkspaceBody>({
     defaultValues: { name: '' },
     resolver: zodResolver(createWorkspaceBodySchema, {
-      error: workspaceValidationMessages(tValidation),
+      error: validationMessages(tValidation),
     }),
   })
   const create = useCreateWorkspace(userId, (workspace) => {

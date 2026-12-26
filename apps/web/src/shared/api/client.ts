@@ -1,4 +1,4 @@
-import { getAccessToken } from './access-token'
+import { getAccessSession, getAccessToken } from './access-token'
 import { ApiError, throwApiError } from './api-error'
 import {
   getRefreshInFlight,
@@ -28,34 +28,35 @@ async function notifyIfTokenIsStillExpired(sentToken: string | null, revision: n
 
 export async function apiRequest(path: string, init: RequestInit = {}) {
   const revision = getSessionRevision()
-  const sentToken = getAccessToken()
-  const response = await requestOnce(path, init, sentToken)
+  const sentSession = getAccessSession()
+  const response = await requestOnce(path, init, sentSession?.token ?? null)
   if (response.status !== 401 || path === '/auth/refresh') {
     if (!response.ok) return throwApiError(response)
     return response
   }
 
-  if (revision !== getSessionRevision()) return throwApiError(response)
+  if (!sentSession || revision !== getSessionRevision()) return throwApiError(response)
 
   const activeRefresh = getRefreshInFlight()
   try {
     if (activeRefresh) await activeRefresh
     if (revision !== getSessionRevision()) return throwApiError(response)
 
-    let retryToken = getAccessToken()
-    if (!activeRefresh && retryToken === sentToken) {
-      const refreshed = await refreshSession()
-      retryToken = refreshed?.accessToken ?? getAccessToken()
+    if (!activeRefresh && getAccessToken() === sentSession.token) {
+      await refreshSession()
     }
-    if (revision !== getSessionRevision()) return throwApiError(response)
-
-    if (!retryToken || retryToken === sentToken) {
-      await notifyIfTokenIsStillExpired(sentToken, revision)
+    const retrySession = getAccessSession()
+    if (revision !== getSessionRevision() || retrySession?.userId !== sentSession.userId) {
       return throwApiError(response)
     }
 
-    const retried = await requestOnce(path, init, retryToken)
-    if (retried.status === 401) await notifyIfTokenIsStillExpired(retryToken, revision)
+    if (retrySession.token === sentSession.token) {
+      await notifyIfTokenIsStillExpired(sentSession.token, revision)
+      return throwApiError(response)
+    }
+
+    const retried = await requestOnce(path, init, retrySession.token)
+    if (retried.status === 401) await notifyIfTokenIsStillExpired(retrySession.token, revision)
     if (!retried.ok) return throwApiError(retried)
     return retried
   } catch (error) {

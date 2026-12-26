@@ -113,3 +113,48 @@ it('clears the error on edit and sends a new key for a different title', async (
   expect(second.key).toBeTruthy()
   expect(second.key).not.toBe(first.key)
 })
+
+it.each(['Cancel', 'Escape'] as const)('clears the form after closing with %s', async (action) => {
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  const { user, trigger, dialog, title, submit } = await openDialog()
+
+  fireEvent.change(title, { target: { value: '   ' } })
+  await user.click(submit)
+  expect(await dialog.findByText('Required field')).toBeVisible()
+
+  if (action === 'Escape') await user.keyboard('{Escape}')
+  else await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+
+  await user.click(trigger)
+  const reopened = within(screen.getByRole('dialog', { name: 'Create board' }))
+  expect(reopened.getByRole('textbox', { name: 'Board name' })).toHaveValue('')
+  expect(reopened.queryByText('Required field')).not.toBeInTheDocument()
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('keeps the key of a failed attempt when the form is closed and the same title is submitted again', async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Network error'))
+  vi.stubGlobal('fetch', fetchMock)
+  const { user, trigger, dialog, title, submit } = await openDialog()
+
+  await user.type(title, '  Architecture  ')
+  await user.click(submit)
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Could not reach the server')
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+
+  await user.click(trigger)
+  const reopened = within(screen.getByRole('dialog', { name: 'Create board' }))
+  const reopenedTitle = reopened.getByRole('textbox', { name: 'Board name' })
+  expect(reopenedTitle).toHaveValue('')
+  expect(reopened.queryByRole('alert')).not.toBeInTheDocument()
+  await user.type(reopenedTitle, 'Architecture')
+  await user.click(reopened.getByRole('button', { name: 'Create' }))
+  expect(await reopened.findByRole('alert')).toHaveTextContent('Could not reach the server')
+
+  const keys = fetchMock.mock.calls.map(([, request]) =>
+    new Headers(request?.headers).get('Idempotency-Key'),
+  )
+  expect(keys[0]).toBeTruthy()
+  expect(keys).toEqual([keys[0], keys[0]])
+})
