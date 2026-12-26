@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
 import { ApiError } from './api-error'
-import { login, logout, subscribeToSessionExpiry } from './auth'
+import { getCurrentUserId, login, logout, subscribeToSessionExpiry } from './auth'
 import { apiRequest } from './client'
-import { mockAuthResponse } from './test-fixtures'
+import { mockAuthResponse, mockOtherAuthResponse } from './test-fixtures'
 
 beforeEach(() => {
   vi.unstubAllGlobals()
@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('apiRequest', () => {
   it('shares a refresh request across concurrent 401 responses', async () => {
-    setAccessToken('old')
+    setAccessToken('old', mockAuthResponse.user.id)
     let finishRefresh!: (response: Response) => void
     const pendingRefresh = new Promise<Response>((resolve) => {
       finishRefresh = resolve
@@ -41,11 +41,55 @@ describe('apiRequest', () => {
     await Promise.all([a, b])
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/auth/refresh')).toHaveLength(1)
     expect(fetchMock).toHaveBeenCalledTimes(5)
+    expect(getCurrentUserId()).toBe(mockAuthResponse.user.id)
     expect(localStorage.length + sessionStorage.length).toBe(0)
   })
 
+  it('discards concurrent board reads and writes when refresh returns another account', async () => {
+    setAccessToken('old', mockAuthResponse.user.id)
+    let finishRefresh!: (response: Response) => void
+    const pendingRefresh = new Promise<Response>((resolve) => {
+      finishRefresh = resolve
+    })
+    const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/auth/refresh') return pendingRefresh
+      if (new Headers(init?.headers).get('Authorization') === 'Bearer old') {
+        return new Response(null, { status: 401 })
+      }
+      return Response.json({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const onExpired = vi.fn()
+    const unsubscribe = subscribeToSessionExpiry(onExpired)
+
+    try {
+      const requests = Promise.allSettled([
+        apiRequest('/workspaces/test/boards', { method: 'GET' }),
+        apiRequest('/workspaces/test/boards', { method: 'POST' }),
+        apiRequest('/boards/test', { method: 'PATCH' }),
+      ])
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
+      finishRefresh(Response.json(mockOtherAuthResponse))
+
+      for (const result of await requests) {
+        expect(result).toMatchObject({ status: 'rejected', reason: { status: 401 } })
+      }
+      expect(fetchMock.mock.calls.map(([path, init]) => [path, init?.method])).toEqual([
+        ['/api/workspaces/test/boards', 'GET'],
+        ['/api/workspaces/test/boards', 'POST'],
+        ['/api/boards/test', 'PATCH'],
+        ['/api/auth/refresh', 'POST'],
+      ])
+      expect(getAccessToken()).toBeNull()
+      expect(getCurrentUserId()).toBeNull()
+      expect(onExpired).toHaveBeenCalledTimes(1)
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it('does not clear a newer token when a retry gets a late 401', async () => {
-    setAccessToken('old')
+    setAccessToken('old', mockAuthResponse.user.id)
     let resolveFirstRefresh!: (response: Response) => void
     let resolveSecondRefresh!: (response: Response) => void
     let resolveLate401!: (response: Response) => void
@@ -103,7 +147,8 @@ describe('apiRequest', () => {
     unsubscribe()
   })
 
-  it('does not trigger a second refresh when parallel unauthenticated requests fail refresh', async () => {
+  it('does not trigger a second refresh when a shared refresh is rejected with 401', async () => {
+    setAccessToken('old', mockAuthResponse.user.id)
     let refreshCalls = 0
     vi.stubGlobal(
       'fetch',
@@ -118,12 +163,31 @@ describe('apiRequest', () => {
       }),
     )
 
-    await expect(Promise.all([apiRequest('/boards'), apiRequest('/boards')])).rejects.toThrow()
+    const results = await Promise.allSettled([apiRequest('/boards'), apiRequest('/boards')])
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected'])
     expect(refreshCalls).toBe(1)
+    expect(getAccessToken()).toBeNull()
+  })
+
+  it('does not refresh or replay a request sent without an account', async () => {
+    const fetchMock = vi.fn(async (path: string) =>
+      path === '/api/auth/refresh'
+        ? Response.json(mockOtherAuthResponse)
+        : new Response(null, { status: 401 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(apiRequest('/boards', { method: 'POST' })).rejects.toMatchObject({ status: 401 })
+
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      '/api/boards',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(getAccessToken()).toBeNull()
   })
 
   it.each(['network error', '503'])('rejects with ApiError after a refresh %s', async (failure) => {
-    setAccessToken('old')
+    setAccessToken('old', mockAuthResponse.user.id)
     let finishRefresh!: (response: Response) => void
     let rejectRefresh!: (reason: unknown) => void
     const pendingRefresh = new Promise<Response>((resolve, reject) => {
@@ -160,7 +224,7 @@ describe('apiRequest', () => {
   it.each([false, true])(
     'discards a stale 401 after logout (new login: %s)',
     async (signInAgain) => {
-      setAccessToken('previous-session')
+      setAccessToken('previous-session', mockAuthResponse.user.id)
       let finishRequest!: (response: Response) => void
       const pendingRequest = new Promise<Response>((resolve) => {
         finishRequest = resolve
