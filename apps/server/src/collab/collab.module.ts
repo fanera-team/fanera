@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.js';
 import { TokensModule } from '../auth/tokens/tokens.module.js';
+import { UsersModule } from '../users/users.module.js';
 import { BoardDocumentsService } from './board-documents.service.js';
-import { CollabHandshakeService } from './collab-handshake.service.js';
+import { HandshakeService } from './handshake.service.js';
 import { CollabGateway } from './collab.gateway.js';
 import { CollabRepository } from './collab.repository.js';
 import { PrismaModule } from '../infra/prisma/prisma.module.js';
@@ -13,11 +14,11 @@ import { PrismaModule } from '../infra/prisma/prisma.module.js';
  * access-токены — из TokensModule.
  */
 @Module({
-  imports: [AccessModule, TokensModule, PrismaModule],
+  imports: [AccessModule, TokensModule, UsersModule, PrismaModule],
   providers: [
     CollabGateway,
     CollabRepository,
-    CollabHandshakeService,
+    HandshakeService,
     BoardDocumentsService,
   ],
   exports: [CollabRepository],

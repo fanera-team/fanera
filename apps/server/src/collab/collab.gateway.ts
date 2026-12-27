@@ -31,8 +31,8 @@ import { BoardDocumentsService } from './board-documents.service.js';
 import {
   CollabConnectError,
   type CollabConnectResult,
-  CollabHandshakeService,
-} from './collab-handshake.service.js';
+  HandshakeService,
+} from './handshake.service.js';
 
 /** Что шлюз кладёт в socket.data после проверки handshake. */
 type CollabSocketData = CollabConnectResult;
@@ -73,7 +73,7 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
   private readonly logger = new Logger(CollabGateway.name);
 
   constructor(
-    private readonly handshake: CollabHandshakeService,
+    private readonly handshake: HandshakeService,
     private readonly documents: BoardDocumentsService,
   ) {}
 
