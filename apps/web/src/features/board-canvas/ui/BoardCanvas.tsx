@@ -261,7 +261,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       return
     const id = stickyIdAt(event)
     if (!id) return
-    const sticky = store.getState().elements.find((element) => element.id === id)
+    const sticky = elements.find((element) => element.id === id)
     if (sticky?.type === ElementEnum.STICKY) startEdit(sticky)
   }
 
