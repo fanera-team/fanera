@@ -8,6 +8,8 @@ import {
   type DocUpdateFailure,
   docUpdatePayloadSchema,
   type ServerToClientEvents,
+  type SyncChunkAck,
+  syncChunkPayloadSchema,
   type SyncStep1Ack,
   syncStep1PayloadSchema,
 } from '@fanera/contracts';
@@ -37,6 +39,7 @@ import {
 } from './handshake.service.js';
 import { COLLAB_LIMITS } from './collab-limits.js';
 import { RateLimiterService } from './rate-limiter.service.js';
+import { SyncChunkService } from './updates/sync-chunk.service.js';
 
 /** Что шлюз кладёт в socket.data после проверки handshake. */
 type CollabSocketData = CollabConnectResult;
@@ -84,6 +87,7 @@ export class CollabGateway
     private readonly handshake: HandshakeService,
     private readonly documents: BoardDocumentsService,
     private readonly rateLimiter: RateLimiterService,
+    private readonly chunks: SyncChunkService,
   ) {}
 
   afterInit(server: CollabNamespace): void {
@@ -120,6 +124,7 @@ export class CollabGateway
 
   handleDisconnect(socket: CollabSocket): void {
     this.rateLimiter.remove(socket.id);
+    this.chunks.drop(socket.id);
   }
 
   @SubscribeMessage(COLLAB_EVENTS.syncStep1)
@@ -166,9 +171,43 @@ export class CollabGateway
     return this.applyClientUpdate(socket, payload.data.update);
   }
 
+  @SubscribeMessage(COLLAB_EVENTS.syncChunk)
+  @RequireRole({ board: 'editor' })
+  onSyncChunk(
+    @ConnectedSocket() socket: CollabSocket,
+    @MessageBody() body: unknown,
+  ): SyncChunkAck {
+    const payload = syncChunkPayloadSchema.safeParse(body);
+    if (!payload.success) {
+      this.chunks.drop(socket.id);
+      return { ok: false, code: 'INVALID_UPDATE' };
+    }
+
+    const { boardId } = socket.data;
+    const isLastChunk = payload.data.index === payload.data.total - 1;
+
+    // Токен списывается на каждый кусок, иначе поток мелких/пустых кусков
+    // обходит rate limit. Последний кусок отвечает как doc:update — с `n`.
+    if (!this.rateLimiter.takeDocUpdate(socket.id)) {
+      return isLastChunk
+        ? this.docUpdateFailure(boardId, 'RATE_LIMITED')
+        : { ok: false, code: 'RATE_LIMITED' };
+    }
+
+    const result = this.chunks.accept(socket.id, payload.data);
+    if (result.kind === 'chunk') {
+      return { ok: true, next: result.next };
+    }
+    if (result.kind === 'error') {
+      return { ok: false, code: result.code };
+    }
+
+    return this.applyClientUpdate(socket, result.update);
+  }
+
   /**
-   * Применяет правку клиента с проверкой лимита элементов и рассылает
-   * правку (и починку).
+   * Общий путь правки от клиента (`doc:update` и собранный `sync:chunk`):
+   * применить с проверкой лимита элементов и разослать правку (и починку).
    */
   private applyClientUpdate(
     socket: CollabSocket,
