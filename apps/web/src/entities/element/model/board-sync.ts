@@ -5,6 +5,7 @@ import {
   type DocUpdateAck,
   type SyncStep1Ack,
 } from '@fanera/contracts'
+import { refreshSession } from '@/shared/api'
 import * as Y from 'yjs'
 import { createCollabSocket } from '../api/collab/create-collab-socket'
 import { createOutbox } from '../lib/collab/outbox'
@@ -44,8 +45,19 @@ export function createBoardCollabProvider(
   const undoManager = new Y.UndoManager(doc, { trackedOrigins: new Set([COLLAB_ORIGINS.local]) })
 
   const outbox = createOutbox(socket, { onFailure: options.onDocUpdateFailure })
+  // чтобы асинхронный refresh не продолжил работу после уничтожения провайдера
+  let destroyed = false
+  // запрещает бесконечно повторять refresh при повторных ошибках авторизации
+  let authRefreshAttempted = false
+
+  /** Отключает Socket.IO и выключает автоматические переподключения  */
+  const stopConnection = () => {
+    socket.io.reconnection(false)
+    socket.disconnect()
+  }
 
   const handleConnect = () => {
+    authRefreshAttempted = false
     // emit отправляеи событие другому участнику соединения (серверу)
     // в данном случае на сервере должен быть слушатель on, чтобы обработать это событие
     // сервер возвращает ack
@@ -80,16 +92,38 @@ export function createBoardCollabProvider(
 
   const handleConnectError = (error: Error & { data?: unknown }) => {
     const parsed = connectErrorSchema.safeParse(error.data)
-    if (parsed.success) {
-      options.onConnectError?.(parsed.data)
-      if (parsed.data.code === 'FORBIDDEN' || parsed.data.code === 'NOT_FOUND') {
-        socket.io.opts.reconnection = false
-        socket.disconnect()
-      }
+    // если формат ошибки сервера не распознан
+    if (!parsed.success) {
+      options.onConnectError?.(error)
       return
     }
 
-    options.onConnectError?.(error)
+    // вместо мгновенного отказа при UNAUTHORIZED
+    // клиент один раз обновляет сессию и переподключается
+    if (parsed.data.code === 'UNAUTHORIZED' && !authRefreshAttempted) {
+      authRefreshAttempted = true
+      void refreshSession()
+        .then((session) => {
+          if (destroyed) return
+          if (session !== null) {
+            socket.connect()
+            return
+          }
+          stopConnection()
+          options.onConnectError?.(parsed.data)
+        })
+        .catch(() => {
+          if (destroyed) return
+          stopConnection()
+          options.onConnectError?.(parsed.data)
+        })
+      return
+    }
+
+    // если refresh не помог или provider разрушен,
+    // соединение корректно останавливается
+    options.onConnectError?.(parsed.data)
+    stopConnection()
   }
 
   const handleDocUpdateOrigin = (update: Uint8Array, origin: unknown) => {
@@ -105,14 +139,13 @@ export function createBoardCollabProvider(
   socket.on('connect_error', handleConnectError)
   doc.on('update', handleDocUpdateOrigin)
 
-  let destroyed = false
-
   return {
     doc,
     socket,
     undoManager,
     connect() {
       if (destroyed) return
+      authRefreshAttempted = false
       socket.connect()
     },
     disconnect() {

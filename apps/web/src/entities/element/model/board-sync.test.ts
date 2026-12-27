@@ -1,34 +1,43 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLLAB_EVENTS } from '@fanera/contracts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { createBoardCollabProvider } from './board-sync'
 
-const socketMock = vi.hoisted(() => {
+const { refreshSessionMock, socketMock } = vi.hoisted(() => {
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
 
   return {
-    listeners,
-    connected: true,
-    io: { opts: { reconnection: true } },
-    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
-      const handlers = listeners.get(event) ?? new Set<(...args: unknown[]) => void>()
-      handlers.add(listener)
-      listeners.set(event, handlers)
-    }),
-    off: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
-      listeners.get(event)?.delete(listener)
-    }),
-    emit: vi.fn(),
-    connect: vi.fn(),
-    disconnect: vi.fn(),
+    refreshSessionMock: vi.fn(),
+    socketMock: {
+      listeners,
+      connected: true,
+      io: { reconnection: vi.fn() },
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        const handlers = listeners.get(event) ?? new Set<(...args: unknown[]) => void>()
+        handlers.add(listener)
+        listeners.set(event, handlers)
+      }),
+      off: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.get(event)?.delete(listener)
+      }),
+      emit: vi.fn(),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    },
   }
 })
 
 vi.mock('../api/collab/create-collab-socket', () => ({
   createCollabSocket: () => socketMock,
 }))
+vi.mock('@/shared/api', () => ({ refreshSession: refreshSessionMock }))
 
 function fire(event: string, ...args: unknown[]) {
   for (const listener of socketMock.listeners.get(event) ?? []) listener(...args)
+}
+
+function unauthorizedError() {
+  return Object.assign(new Error('UNAUTHORIZED'), { data: { code: 'UNAUTHORIZED' } })
 }
 
 beforeEach(() => {
@@ -38,8 +47,9 @@ beforeEach(() => {
   socketMock.off.mockClear()
   socketMock.connect.mockClear()
   socketMock.disconnect.mockClear()
-  socketMock.io.opts.reconnection = true
+  socketMock.io.reconnection.mockReset()
   socketMock.connected = true
+  refreshSessionMock.mockReset()
 })
 
 describe('sync:step1 handling', () => {
@@ -93,6 +103,107 @@ describe('sync:step1 handling', () => {
     expect(onSyncStep1Failure).not.toHaveBeenCalled()
     expect(origins).toEqual(['remote'])
     expect(doc.getMap('elements').get('from-server')).toEqual({ id: 'from-server' })
+    provider.destroy()
+  })
+})
+
+describe('outgoing doc updates', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('does not send an update applied with the remote origin', () => {
+    const doc = new Y.Doc()
+    const remote = new Y.Doc()
+    remote.getMap('elements').set('from-server', { id: 'from-server' })
+    const provider = createBoardCollabProvider('board-id', doc)
+
+    fire(COLLAB_EVENTS.docUpdate, { update: Y.encodeStateAsUpdate(remote) })
+    vi.advanceTimersByTime(100)
+
+    expect(doc.getMap('elements').get('from-server')).toEqual({ id: 'from-server' })
+    expect(socketMock.emit).not.toHaveBeenCalled()
+    provider.destroy()
+  })
+
+  it('sends local and undo transactions as doc:update', () => {
+    const doc = new Y.Doc()
+    socketMock.emit.mockImplementation((event: unknown, _payload: unknown, ack: unknown) => {
+      if (event === COLLAB_EVENTS.docUpdate && typeof ack === 'function') {
+        ;(ack as (response: unknown) => void)({ ok: true, n: 1 })
+      }
+    })
+    const provider = createBoardCollabProvider('board-id', doc)
+
+    doc.transact(() => {
+      doc.getMap('elements').set('local', { id: 'local' })
+    }, 'local')
+    vi.advanceTimersByTime(50)
+
+    expect(socketMock.emit).toHaveBeenCalledWith(
+      COLLAB_EVENTS.docUpdate,
+      { update: expect.any(Uint8Array) },
+      expect.any(Function),
+    )
+    expect(
+      socketMock.emit.mock.calls.filter(([event]) => event === COLLAB_EVENTS.docUpdate),
+    ).toHaveLength(1)
+
+    provider.undoManager.undo()
+    vi.advanceTimersByTime(50)
+
+    expect(
+      socketMock.emit.mock.calls.filter(([event]) => event === COLLAB_EVENTS.docUpdate),
+    ).toHaveLength(2)
+    provider.destroy()
+  })
+})
+
+describe('authentication', () => {
+  it('refreshes the token and reconnects after UNAUTHORIZED', async () => {
+    refreshSessionMock.mockResolvedValue({ accessToken: 'new-token' })
+    const provider = createBoardCollabProvider('board-id', new Y.Doc())
+    provider.connect()
+
+    fire('connect_error', unauthorizedError())
+
+    await vi.waitFor(() => expect(refreshSessionMock).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(socketMock.connect).toHaveBeenCalledTimes(2))
+    provider.destroy()
+  })
+
+  it('stops and reports UNAUTHORIZED when the refresh fails', async () => {
+    refreshSessionMock.mockResolvedValue(null)
+    const onConnectError = vi.fn()
+    const provider = createBoardCollabProvider('board-id', new Y.Doc(), { onConnectError })
+    provider.connect()
+
+    fire('connect_error', unauthorizedError())
+
+    await vi.waitFor(() => expect(onConnectError).toHaveBeenCalledWith({ code: 'UNAUTHORIZED' }))
+    expect(socketMock.connect).toHaveBeenCalledTimes(1)
+    expect(socketMock.io.reconnection).toHaveBeenCalledWith(false)
+    provider.destroy()
+  })
+
+  it('does not refresh the token twice for one failed connection', async () => {
+    refreshSessionMock.mockResolvedValue({ accessToken: 'new-token' })
+    const onConnectError = vi.fn()
+    const provider = createBoardCollabProvider('board-id', new Y.Doc(), { onConnectError })
+    provider.connect()
+
+    fire('connect_error', unauthorizedError())
+    await vi.waitFor(() => expect(socketMock.connect).toHaveBeenCalledTimes(2))
+
+    fire('connect_error', unauthorizedError())
+
+    await vi.waitFor(() => expect(onConnectError).toHaveBeenCalledWith({ code: 'UNAUTHORIZED' }))
+    expect(refreshSessionMock).toHaveBeenCalledTimes(1)
+    expect(socketMock.io.reconnection).toHaveBeenCalledWith(false)
     provider.destroy()
   })
 })
