@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { screenToWorld, type Camera } from '@/entities/canvas'
-import { STICKY_MIN_SIZE, useElementsStore, type BoardSticky } from '@/entities/element'
+import {
+  STICKY_MIN_SIZE,
+  updateBoardElement,
+  useElementsStore,
+  useOptionalBoardDocument,
+  type BoardSticky,
+} from '@/entities/element'
 
 import { useGestureCancellation } from './useGestureCancellation'
 
@@ -40,6 +46,7 @@ interface Gesture {
 
 export function useStickyTransform() {
   const store = useElementsStore()
+  const document = useOptionalBoardDocument()
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<{ id: string; bounds: Bounds } | null>(null)
   const [operation, setOperation] = useState<Operation | null>(null)
@@ -67,7 +74,8 @@ export function useStickyTransform() {
       const current = gesture.current
       if (!current || event.pointerId !== current.pointerId || event.button !== 0) return
       if (current.dragged) {
-        store.getState().updateSticky(current.sticky.id, current.getBounds(event))
+        if (document) updateBoardElement(document, current.sticky.id, current.getBounds(event))
+        else store.getState().updateSticky(current.sticky.id, current.getBounds(event))
       }
       cancel()
     }
@@ -78,7 +86,7 @@ export function useStickyTransform() {
       window.removeEventListener('pointermove', update)
       window.removeEventListener('pointerup', finish)
     }
-  }, [cancel, store])
+  }, [cancel, document, store])
 
   const start = useCallback(
     (

@@ -1,0 +1,160 @@
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import * as Y from 'yjs'
+import type { BoardElement, StickyPatch } from './board-element'
+import { COLLAB_ORIGINS } from '../lib/collab/origins'
+import { compareByZ, getLayerDestination, nextZKeyFrom, type LayerMove } from '../lib/z-order'
+
+export type BoardDocument = {
+  boardId: string
+  doc: Y.Doc
+  elements: Y.Map<Y.Map<unknown>>
+  meta: Y.Map<unknown>
+}
+
+export const BoardDocumentContext = createContext<BoardDocument | null>(null)
+
+/** Создаёт Y.Doc для доски и его коллекции элементов и мета-данных. */
+export function createBoardDocument(boardId: string): BoardDocument {
+  const doc = new Y.Doc()
+  return {
+    boardId,
+    doc,
+    elements: doc.getMap<Y.Map<unknown>>('elements'),
+    meta: doc.getMap<unknown>('meta'),
+  }
+}
+
+/** Возвращает документ доски из контекста; выбрасывает ошибку вне провайдера. */
+export function useBoardDocument() {
+  const document = useContext(BoardDocumentContext)
+  if (!document) throw new Error('Board document provider is missing')
+  return document
+}
+
+/** Возвращает документ доски из контекста или null, если провайдер не установлен. */
+export function useOptionalBoardDocument() {
+  return useContext(BoardDocumentContext)
+}
+
+/** Преобразует Y.Map элемента в плоский объект модели для React. */
+function readElement(element: Y.Map<unknown>): BoardElement {
+  return element.toJSON() as BoardElement
+}
+
+/** Возвращает все элементы доски из Y.Doc в виде массива моделей. */
+export function getBoardElements(document: BoardDocument): BoardElement[] {
+  return Array.from(document.elements.values(), readElement)
+}
+
+/** Записывает поля модели элемента в Y.Map; текстовые поля сохраняются как Y.Text. */
+function writeElementFields(target: Y.Map<unknown>, element: BoardElement) {
+  for (const [key, value] of Object.entries(element)) {
+    if (value === undefined) continue
+    if (key === 'text' && typeof value === 'string') {
+      target.set(key, new Y.Text(value))
+    } else {
+      target.set(key, value)
+    }
+  }
+}
+
+/** Обновляет текст элемента без лишней перезаписи уже совпадающего Y.Text. */
+function setElementText(element: Y.Map<unknown>, value: string) {
+  const current = element.get('text')
+  if (current instanceof Y.Text) {
+    if (current.toString() === value) return
+    current.delete(0, current.length)
+    current.insert(0, value)
+    return
+  }
+
+  element.set('text', new Y.Text(value))
+}
+
+/** Подписывает React на изменения Y.Map элементов и возвращает актуальный массив. */
+export function useBoardElementsYjs() {
+  const document = useOptionalBoardDocument()
+  const [revision, forceRender] = useState(0)
+
+  useEffect(() => {
+    if (!document) return
+    const observer = () => forceRender((value) => value + 1)
+    document.elements.observe(observer)
+    document.elements.observeDeep(observer)
+    return () => {
+      document.elements.unobserve(observer)
+      document.elements.unobserveDeep(observer)
+    }
+  }, [document])
+
+  return useMemo(() => (document ? getBoardElements(document) : null), [document, revision])
+}
+
+/** Добавляет элемент в Y.Doc одной локальной транзакцией с origin local. */
+export function addBoardElement(document: BoardDocument, element: BoardElement) {
+  document.doc.transact(() => {
+    const target = new Y.Map<unknown>()
+    document.elements.set(element.id, target)
+    writeElementFields(target, element)
+  }, COLLAB_ORIGINS.local)
+}
+
+/** Удаляет элемент с указанным id одной локальной транзакцией с origin local. */
+export function deleteBoardElement(document: BoardDocument, id: string) {
+  document.doc.transact(() => document.elements.delete(id), COLLAB_ORIGINS.local)
+}
+
+/** Обновляет поля sticky в Y.Doc одной локальной транзакцией с origin local. */
+export function updateBoardElement(document: BoardDocument, id: string, patch: StickyPatch) {
+  document.doc.transact(() => {
+    const element = document.elements.get(id)
+    if (!element || element.get('type') !== 'sticky') return
+
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) continue
+      if (key === 'text') {
+        if (typeof value === 'string') setElementText(element, value)
+        continue
+      }
+      if (key === 'style') {
+        const current = element.get('style')
+        const currentStyle = typeof current === 'object' && current !== null ? current : {}
+        element.set('style', { ...currentStyle, ...(value as Record<string, unknown>) })
+        continue
+      }
+      element.set(key, value)
+    }
+    element.set('updatedAt', Date.now())
+  }, COLLAB_ORIGINS.local)
+}
+
+/** Перемещает sticky по слоям и обновляет затронутые z-ключи одной локальной транзакцией. */
+export function moveBoardSticky(document: BoardDocument, id: string, move: LayerMove) {
+  document.doc.transact(() => {
+    const sorted = Array.from(document.elements.values(), readElement).sort(compareByZ)
+    const index = sorted.findIndex((element) => element.id === id && element.type === 'sticky')
+    if (index < 0) return
+    const destination = getLayerDestination(move, index, sorted.length - 1)
+    if (index === destination) return
+
+    const keys = sorted.map((element) => element.z)
+    if (new Set(keys).size !== keys.length) {
+      let last: string | null = null
+      sorted.forEach((_, position) => {
+        last = nextZKeyFrom(last)
+        keys[position] = last
+      })
+    }
+    const [sticky] = sorted.splice(index, 1)
+    sorted.splice(destination, 0, sticky)
+    const updatedAt = Date.now()
+    sorted.forEach((element, position) => {
+      const z = keys[position]
+      if (element.z === z) return
+      const target = document.elements.get(element.id)
+      if (!target) return
+      target.set('z', z)
+      target.set('updatedAt', updatedAt)
+    })
+  }, COLLAB_ORIGINS.local)
+}

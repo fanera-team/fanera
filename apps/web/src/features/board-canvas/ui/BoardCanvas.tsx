@@ -11,12 +11,18 @@ import { useCanvasStore, type Camera } from '@/entities/canvas'
 import {
   ElementEnum,
   ElementRenderer,
+  addBoardElement,
+  deleteBoardElement,
   STICKY_BACKGROUNDS,
   STICKY_CORNER_RADIUS,
   compareByZ,
   createStickyElement,
+  getBoardElements,
   nextZKey,
+  updateBoardElement,
+  useBoardElementsYjs,
   useElementsStore,
+  useOptionalBoardDocument,
   type BoardSticky,
 } from '@/entities/element'
 import { ANONYMOUS_USER_ID, getCurrentUserId } from '@/shared/api'
@@ -59,6 +65,8 @@ function isStickyOverlayControl(target: EventTarget | null) {
 export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasProps) {
   const { t, i18n } = useTranslation('ui')
   const store = useElementsStore()
+  const document = useOptionalBoardDocument()
+  const yjsElements = useBoardElementsYjs()
   const layerRef = useRef<LayerType>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<HTMLTextAreaElement>(null)
@@ -70,7 +78,8 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
   const [hoveringSticky, setHoveringSticky] = useState(false)
   const [background, setBackground] = useState<string>(STICKY_BACKGROUNDS.yellow)
   const gridVisible = useCanvasStore((state) => state.gridVisible)
-  const elements = useStore(store, (state) => state.elements)
+  const legacyElements = useStore(store, (state) => state.elements)
+  const elements = yjsElements ?? legacyElements
   const orderedElements = useMemo(() => [...elements].sort(compareByZ), [elements])
   const selectedIndex =
     selectedId === null ? -1 : orderedElements.findIndex((element) => element.id === selectedId)
@@ -137,7 +146,8 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
         editor?.dataset.stickyEditor === session.sticky.id &&
         editor.value !== previousText
       ) {
-        store.getState().updateSticky(session.sticky.id, { text: editor.value })
+        if (document) updateBoardElement(document, session.sticky.id, { text: editor.value })
+        else store.getState().updateSticky(session.sticky.id, { text: editor.value })
       }
       setEditingId(null)
       if (restoreFocus && session.trigger) {
@@ -145,7 +155,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
         requestAnimationFrame(() => session.trigger?.focus({ preventScroll: true }))
       }
     },
-    [store],
+    [document, store],
   )
 
   useEffect(() => {
@@ -156,12 +166,20 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       finishEdit(true)
     }
     function onEscape(event: KeyboardEvent) {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        !sessionRef.current
-      ) {
+      if (event.defaultPrevented || event.isComposing || sessionRef.current) return
+      if (event.key === 'Escape') {
+        setSelectedId(null)
+        return
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+        const target = event.target
+        if (
+          target instanceof HTMLElement &&
+          (target.isContentEditable || target.matches('input, textarea'))
+        )
+          return
+        if (document) deleteBoardElement(document, selectedId)
+        else store.getState().removeElement(selectedId)
         setSelectedId(null)
       }
     }
@@ -172,7 +190,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       window.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('keydown', onEscape)
     }
-  }, [finishEdit])
+  }, [document, finishEdit, selectedId, store])
 
   const startEdit = useCallback(
     (sticky: BoardSticky, trigger?: HTMLButtonElement) => {
@@ -193,11 +211,12 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       const { elements, addElement } = store.getState()
       const sticky = createStickyElement({
         ...bounds,
-        z: nextZKey(elements),
+        z: nextZKey(document ? getBoardElements(document) : elements),
         createdBy: getCurrentUserId() ?? ANONYMOUS_USER_ID,
         fill: background,
       })
-      addElement(sticky)
+      if (document) addBoardElement(document, sticky)
+      else addElement(sticky)
       startEdit(sticky)
     },
   })

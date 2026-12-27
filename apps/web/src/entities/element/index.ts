@@ -20,5 +20,19 @@ export { compareByZ, getLayerDestination } from './lib/z-order'
 export type { LayerMove } from './lib/z-order'
 export type { BoardSticky, StickyPatch, StickyVerticalAlign } from './model/board-element'
 export { BoardSession, BoardElements } from './model/BoardElements'
+export {
+  addBoardElement,
+  deleteBoardElement,
+  getBoardElements,
+  moveBoardSticky,
+  updateBoardElement,
+  useBoardElementsYjs,
+  useOptionalBoardDocument,
+} from './model/board-document'
 export { ElementRenderer } from './ui/ElementRenderer/ElementRenderer'
-export { createElementsStore, useElementsStore, ElementsContext } from './model/elementsStore'
+export {
+  createElementsStore,
+  useElementsStore,
+  useOptionalElementsStore,
+  ElementsContext,
+} from './model/elementsStore'

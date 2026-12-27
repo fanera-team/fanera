@@ -27,6 +27,7 @@ export type BoardCollabProvider = {
 export type BoardCollabProviderOptions = {
   onConnectError?: (error: ConnectError | Error) => void
   onDocUpdateFailure?: (ack: Extract<DocUpdateAck, { ok: false }>) => void
+  onSyncStep1Failure?: (ack: Extract<SyncStep1Ack, { ok: false }>) => void
 }
 
 export function createBoardCollabProvider(
@@ -55,7 +56,10 @@ export function createBoardCollabProvider(
       // колбэк обработчик ответа сервера на sync:step1
       (ack: SyncStep1Ack) => {
         // обработка отказа
-        if ('ok' in ack) return
+        if ('ok' in ack) {
+          options.onSyncStep1Failure?.(ack)
+          return
+        }
 
         // клиент применяет данные сервера
         // и вычислет собственные правки, которых нет на сервере
