@@ -4,6 +4,7 @@ import { TokensModule } from '../auth/tokens/tokens.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { BoardDocumentsService } from './updates/board-documents.service.js';
 import { HandshakeService } from './handshake.service.js';
+import { PresenceService } from './presence/presence.service.js';
 import { CollabGateway } from './collab.gateway.js';
 import { PrismaModule } from '../infra/prisma/prisma.module.js';
 import { RateLimiterService } from './rate-limiter.service.js';
@@ -22,6 +23,7 @@ import { SyncChunkService } from './updates/sync-chunk.service.js';
     CollabRepository,
     HandshakeService,
     BoardDocumentsService,
+    PresenceService,
     RateLimiterService,
     SyncChunkService,
   ],

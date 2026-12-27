@@ -7,6 +7,7 @@ import {
   type DocUpdateAck,
   type DocUpdateFailure,
   docUpdatePayloadSchema,
+  type PresenceSnapshot,
   type ServerToClientEvents,
   type SyncChunkAck,
   syncChunkPayloadSchema,
@@ -38,6 +39,7 @@ import {
   HandshakeService,
 } from './handshake.service.js';
 import { COLLAB_LIMITS } from './collab-limits.js';
+import { PresenceService } from './presence/presence.service.js';
 import { RateLimiterService } from './rate-limiter.service.js';
 import { SyncChunkService } from './updates/sync-chunk.service.js';
 
@@ -65,7 +67,7 @@ const boardUserRoom = (boardId: string, userId: string) =>
 
 /**
  * WebSocket-шлюз collab (T2-06): проверка на handshake, комнаты доски,
- * приём правок Yjs и лимиты событий (T2-11).
+ * приём правок Yjs, лимиты событий и presence (T2-11).
  * Права на запись объявляются через `@RequireRole`, а проверяет их
  * `WsBoardRoleInterceptor` и отвечает отказом в ack.
  */
@@ -74,6 +76,8 @@ const boardUserRoom = (boardId: string, userId: string) =>
   path: COLLAB_SOCKET_PATH,
   transports: ['websocket'],
   maxHttpBufferSize: COLLAB_LIMITS.socket.maxBytes,
+  pingInterval: COLLAB_LIMITS.socket.pingIntervalMs,
+  pingTimeout: COLLAB_LIMITS.socket.pingTimeoutMs,
 })
 export class CollabGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
@@ -86,6 +90,7 @@ export class CollabGateway
   constructor(
     private readonly handshake: HandshakeService,
     private readonly documents: BoardDocumentsService,
+    private readonly presence: PresenceService,
     private readonly rateLimiter: RateLimiterService,
     private readonly chunks: SyncChunkService,
   ) {}
@@ -108,7 +113,7 @@ export class CollabGateway
   }
 
   async handleConnection(socket: CollabSocket): Promise<void> {
-    const { boardId, userId } = socket.data;
+    const { boardId, userId, name, avatarUrl, role } = socket.data;
 
     // Комнаты и их назначение: docs/system-design/api/websocket.md §1.
     // Точечные действия над пользователем — там же, §4.4.
@@ -120,11 +125,28 @@ export class CollabGateway
       // точечное действие на одной доске
       boardUserRoom(boardId, userId),
     ]);
+
+    // С асинхронным адаптером (Redis) disconnect может прийти во время await:
+    // handleDisconnect уже отработает, поэтому призрака в presence не добавляем.
+    if (!socket.connected) return;
+
+    this.presence.join(boardId, socket.id, {
+      userId,
+      name,
+      avatarUrl,
+      role,
+    });
+    this.emitPresenceSnapshot(boardId);
   }
 
   handleDisconnect(socket: CollabSocket): void {
+    const { boardId } = socket.data;
+
     this.rateLimiter.remove(socket.id);
     this.chunks.drop(socket.id);
+
+    this.presence.leave(boardId, socket.id);
+    this.emitPresenceSnapshot(boardId);
   }
 
   @SubscribeMessage(COLLAB_EVENTS.syncStep1)
@@ -239,6 +261,15 @@ export class CollabGateway
       this.logger.warn('Failed to handle doc update', error);
       return this.docUpdateFailure(boardId, 'INVALID_UPDATE');
     }
+  }
+
+  private emitPresenceSnapshot(boardId: string): void {
+    const snapshot: PresenceSnapshot = {
+      users: this.presence.snapshot(boardId),
+    };
+    this.server
+      .to(boardRoom(boardId))
+      .emit(COLLAB_EVENTS.presenceSnapshot, snapshot);
   }
 
   /** Отказ на правку всегда несёт актуальный номер «всё, что в памяти». */

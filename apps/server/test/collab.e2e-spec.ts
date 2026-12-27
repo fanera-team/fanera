@@ -4,6 +4,7 @@ import {
   type DocUpdateAck,
   type DocUpdateFailure,
   type DocUpdatePayload,
+  type PresenceSnapshot,
   type SyncChunkAck,
   type SyncChunkPayload,
   type Role,
@@ -13,7 +14,12 @@ import {
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
+import {
+  connect as connectTcp,
+  createServer,
+  type AddressInfo,
+  type Socket as TcpSocket,
+} from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import * as Y from 'yjs';
 import { CollabAppModule } from '../src/app/collab.module.js';
@@ -46,6 +52,8 @@ type ConnectOptions = {
   token?: string;
   boardId?: string;
   origin?: string;
+  /** Адрес сервера; по умолчанию прямой, можно подставить прокси. */
+  endpoint?: string;
 };
 
 describe('Collab-шлюз (e2e)', () => {
@@ -53,6 +61,7 @@ describe('Collab-шлюз (e2e)', () => {
   let prisma: PrismaService;
   let accessTokens: AccessTokenService;
   let url: string;
+  let serverPort: number;
 
   beforeAll(async () => {
     redis.ping.mockResolvedValue(undefined);
@@ -69,6 +78,7 @@ describe('Collab-шлюз (e2e)', () => {
     await app.listen(0);
 
     const { port } = app.getHttpServer().address() as AddressInfo;
+    serverPort = port;
     url = `http://localhost:${port}/collab`;
 
     prisma = app.get(PrismaService);
@@ -134,9 +144,12 @@ describe('Collab-шлюз (e2e)', () => {
 
   // --- подключение ---
 
-  function connect(options: ConnectOptions): Promise<ClientSocket> {
+  function connect(
+    options: ConnectOptions,
+    onCreated?: (socket: ClientSocket) => void,
+  ): Promise<ClientSocket> {
     return new Promise((resolve, reject) => {
-      const socket: ClientSocket = io(url, {
+      const socket: ClientSocket = io(options.endpoint ?? url, {
         path: '/collab/socket.io',
         transports: ['websocket'],
         auth: { token: options.token },
@@ -144,6 +157,7 @@ describe('Collab-шлюз (e2e)', () => {
         extraHeaders: { origin: options.origin ?? WEB_ORIGIN },
       });
       sockets.push(socket);
+      onCreated?.(socket);
 
       socket.once('connect', () => resolve(socket));
       socket.once('connect_error', (error) => {
@@ -164,6 +178,17 @@ describe('Collab-шлюз (e2e)', () => {
     return connect({ token: user.token, boardId });
   }
 
+  async function connectWithPresence(options: ConnectOptions): Promise<{
+    socket: ClientSocket;
+    snapshots: PresenceSnapshot[];
+  }> {
+    let snapshots: PresenceSnapshot[] = [];
+    const socket = await connect(options, (created) => {
+      snapshots = trackPresence(created);
+    });
+    return { socket, snapshots };
+  }
+
   async function connectExpectError(
     options: ConnectOptions,
   ): Promise<ConnectFailure> {
@@ -175,6 +200,57 @@ describe('Collab-шлюз (e2e)', () => {
     );
 
     return { message: failure.message, data: failure.data };
+  }
+
+  /**
+   * TCP-прокси до collab-сервера. После breakConnection пакеты клиента
+   * перестают доходить до сервера, а соединение остаётся открытым —
+   * так выглядит молчаливый обрыв сети без close-фрейма.
+   */
+  async function createSilentBreakProxy(targetPort: number) {
+    let clientTrafficAllowed = true;
+    const connections: Array<{ client: TcpSocket; upstream: TcpSocket }> = [];
+
+    const server = createServer((client) => {
+      const upstream = connectTcp(targetPort, '127.0.0.1');
+      connections.push({ client, upstream });
+
+      client.on('data', (chunk) => {
+        if (clientTrafficAllowed) upstream.write(chunk);
+      });
+      upstream.on('data', (chunk) => {
+        if (!client.destroyed) client.write(chunk);
+      });
+
+      const destroyBoth = () => {
+        client.destroy();
+        upstream.destroy();
+      };
+      client.on('error', destroyBoth);
+      upstream.on('error', destroyBoth);
+      client.on('close', () => upstream.destroy());
+      upstream.on('close', () => client.destroy());
+    });
+
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+
+    return {
+      port,
+      breakConnection: () => {
+        clientTrafficAllowed = false;
+      },
+      close: () =>
+        new Promise<void>((resolve) => {
+          for (const { client, upstream } of connections) {
+            client.destroy();
+            upstream.destroy();
+          }
+          server.close(() => resolve());
+        }),
+    };
   }
 
   // --- события ---
@@ -311,6 +387,21 @@ describe('Collab-шлюз (e2e)', () => {
       }
     }
     return lastAck;
+  }
+
+  function trackPresence(socket: ClientSocket): PresenceSnapshot[] {
+    const snapshots: PresenceSnapshot[] = [];
+    socket.on(COLLAB_EVENTS.presenceSnapshot, (snapshot) =>
+      snapshots.push(snapshot),
+    );
+    return snapshots;
+  }
+
+  function snapshotWithUsers(
+    snapshots: PresenceSnapshot[],
+    count: number,
+  ): PresenceSnapshot | undefined {
+    return snapshots.find((snapshot) => snapshot.users.length === count);
   }
 
   async function waitUntil<T>(
@@ -738,4 +829,52 @@ describe('Collab-шлюз (e2e)', () => {
       Y.decodeStateVector(Y.encodeStateVector(doc));
     expect(stateVectorOf(ownerDoc)).toEqual(stateVectorOf(serverDoc));
   });
+
+  it(
+    'AC-4.4: при молчаливом обрыве другой участник теряет presence за 30 секунд',
+    { timeout: 35_000 },
+    async () => {
+      const viewer = await createUser('Viewer');
+      const { owner, board } = await createBoardWithMembers([
+        { userId: viewer.id, role: 'viewer' },
+      ]);
+
+      const { snapshots } = await connectWithPresence({
+        token: owner.token,
+        boardId: board.id,
+      });
+
+      const proxy = await createSilentBreakProxy(serverPort);
+      try {
+        await connect({
+          token: viewer.token,
+          boardId: board.id,
+          endpoint: `http://127.0.0.1:${proxy.port}/collab`,
+        });
+
+        await waitUntil(() => snapshotWithUsers(snapshots, 2));
+        const snapshotsBeforeBreak = snapshots.length;
+
+        const brokenAt = Date.now();
+        proxy.breakConnection();
+
+        const afterBreak = await waitUntil(
+          () =>
+            snapshots
+              .slice(snapshotsBeforeBreak)
+              .find(
+                (snapshot) =>
+                  snapshot.users.length === 1 &&
+                  snapshot.users[0].userId === owner.id,
+              ),
+          30_000,
+        );
+
+        expect(Date.now() - brokenAt).toBeLessThanOrEqual(30_000);
+        expect(afterBreak.users.map((user) => user.userId)).toEqual([owner.id]);
+      } finally {
+        await proxy.close();
+      }
+    },
+  );
 });
