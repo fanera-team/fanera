@@ -70,7 +70,7 @@ describe('board document', () => {
     expect(element.toJSON()).toEqual(sticky(STICKY_A, '1'))
   })
 
-  it('updates fields in place and replaces text inside Y.Text', () => {
+  it('updates fields in place and changes only the differing text range inside Y.Text', () => {
     const document = createBoardDocument('board-id')
     addBoardElement(document, sticky(STICKY_A, '1'))
     const element = elementOf(document, STICKY_A)
@@ -89,6 +89,28 @@ describe('board document', () => {
     expect(element.get('text')).toBe(text)
     expect((text as Y.Text).toString()).toBe('updated')
     expect(element.get('updatedAt')).toBeGreaterThan(BASE_UPDATED_AT)
+  })
+
+  it('merges concurrent character appends to Y.Text without losing either insertion', () => {
+    const first = createBoardDocument('board-id')
+    const second = createBoardDocument('board-id')
+    const initialText = 'shared prefix'
+    addBoardElement(first, sticky(STICKY_A, '1', initialText))
+    Y.applyUpdate(second.doc, Y.encodeStateAsUpdate(first.doc))
+
+    updateBoardElement(first, STICKY_A, { text: `${initialText}a` })
+    updateBoardElement(second, STICKY_A, { text: `${initialText}b` })
+
+    const updateFromFirst = Y.encodeStateAsUpdate(first.doc)
+    const updateFromSecond = Y.encodeStateAsUpdate(second.doc)
+    Y.applyUpdate(second.doc, updateFromFirst)
+    Y.applyUpdate(first.doc, updateFromSecond)
+
+    const firstText = (elementOf(first, STICKY_A).get('text') as Y.Text).toString()
+    const secondText = (elementOf(second, STICKY_A).get('text') as Y.Text).toString()
+    expect(firstText).toBe(secondText)
+    expect(firstText.slice(0, initialText.length)).toBe(initialText)
+    expect([...firstText.slice(initialText.length)].sort()).toEqual(['a', 'b'])
   })
 
   it('merges concurrent changes to different fields of the same element', () => {

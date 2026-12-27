@@ -62,9 +62,30 @@ function writeElementFields(target: Y.Map<unknown>, element: BoardElement) {
 function setElementText(element: Y.Map<unknown>, value: string) {
   const current = element.get('text')
   if (current instanceof Y.Text) {
-    if (current.toString() === value) return
-    current.delete(0, current.length)
-    current.insert(0, value)
+    const previousValue = current.toString()
+    let prefixLength = 0
+    while (
+      prefixLength < previousValue.length &&
+      prefixLength < value.length &&
+      previousValue[prefixLength] === value[prefixLength]
+    ) {
+      prefixLength += 1
+    }
+
+    let suffixLength = 0
+    while (
+      suffixLength < previousValue.length - prefixLength &&
+      suffixLength < value.length - prefixLength &&
+      previousValue[previousValue.length - suffixLength - 1] ===
+        value[value.length - suffixLength - 1]
+    ) {
+      suffixLength += 1
+    }
+
+    const deleteLength = previousValue.length - prefixLength - suffixLength
+    const insertValue = value.slice(prefixLength, value.length - suffixLength)
+    if (deleteLength > 0) current.delete(prefixLength, deleteLength)
+    if (insertValue.length > 0) current.insert(prefixLength, insertValue)
     return
   }
 
