@@ -5,6 +5,7 @@ import {
   type ClientToServerEvents,
   type ConnectError,
   type DocUpdateAck,
+  type DocUpdateFailure,
   docUpdatePayloadSchema,
   type ServerToClientEvents,
   type SyncStep1Ack,
@@ -15,6 +16,7 @@ import {
   ConnectedSocket,
   MessageBody,
   type OnGatewayConnection,
+  type OnGatewayDisconnect,
   type OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
@@ -27,12 +29,14 @@ import type {
   Socket,
 } from 'socket.io';
 import { RequireRole } from '../access/require-role.decorator.js';
-import { BoardDocumentsService } from './board-documents.service.js';
+import { BoardDocumentsService } from './updates/board-documents.service.js';
 import {
   CollabConnectError,
   type CollabConnectResult,
   HandshakeService,
 } from './handshake.service.js';
+import { COLLAB_LIMITS } from './collab-limits.js';
+import { RateLimiterService } from './rate-limiter.service.js';
 
 /** Что шлюз кладёт в socket.data после проверки handshake. */
 type CollabSocketData = CollabConnectResult;
@@ -57,16 +61,20 @@ const boardUserRoom = (boardId: string, userId: string) =>
   `board:${boardId}:user:${userId}`;
 
 /**
- * WebSocket-шлюз collab (T2-06): проверка на handshake, комнаты доски
- * и приём правок Yjs. Права на запись объявляются через `@RequireRole`,
- * а проверяет их `WsBoardRoleInterceptor` и отвечает отказом в ack.
+ * WebSocket-шлюз collab (T2-06): проверка на handshake, комнаты доски,
+ * приём правок Yjs и лимиты событий (T2-11).
+ * Права на запись объявляются через `@RequireRole`, а проверяет их
+ * `WsBoardRoleInterceptor` и отвечает отказом в ack.
  */
 @WebSocketGateway({
   namespace: COLLAB_SOCKET_NAMESPACE,
   path: COLLAB_SOCKET_PATH,
   transports: ['websocket'],
+  maxHttpBufferSize: COLLAB_LIMITS.socket.maxBytes,
 })
-export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
+export class CollabGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer()
   private readonly server!: CollabNamespace;
 
@@ -75,6 +83,7 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
   constructor(
     private readonly handshake: HandshakeService,
     private readonly documents: BoardDocumentsService,
+    private readonly rateLimiter: RateLimiterService,
   ) {}
 
   afterInit(server: CollabNamespace): void {
@@ -109,6 +118,10 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
     ]);
   }
 
+  handleDisconnect(socket: CollabSocket): void {
+    this.rateLimiter.remove(socket.id);
+  }
+
   @SubscribeMessage(COLLAB_EVENTS.syncStep1)
   onSyncStep1(
     @ConnectedSocket() socket: CollabSocket,
@@ -139,26 +152,65 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
 
     const payload = docUpdatePayloadSchema.safeParse(body);
     if (!payload.success) {
-      return this.invalidUpdateAck(boardId);
+      return this.docUpdateFailure(boardId, 'INVALID_UPDATE');
     }
 
-    try {
-      const n = this.documents.applyUpdate(boardId, payload.data.update);
-      socket.to(boardRoom(boardId)).emit(COLLAB_EVENTS.docUpdate, payload.data);
+    if (payload.data.update.byteLength > COLLAB_LIMITS.docUpdate.maxBytes) {
+      return this.docUpdateFailure(boardId, 'TOO_LARGE');
+    }
 
-      return { ok: true, n };
+    if (!this.rateLimiter.takeDocUpdate(socket.id)) {
+      return this.docUpdateFailure(boardId, 'RATE_LIMITED');
+    }
+
+    return this.applyClientUpdate(socket, payload.data.update);
+  }
+
+  /**
+   * Применяет правку клиента с проверкой лимита элементов и рассылает
+   * правку (и починку).
+   */
+  private applyClientUpdate(
+    socket: CollabSocket,
+    update: Uint8Array,
+  ): DocUpdateAck {
+    const { boardId } = socket.data;
+
+    try {
+      const result = this.documents.applyClientUpdate(boardId, update);
+
+      if (result.kind === 'element_limit') {
+        // Исходная правка и починка уходят одной правкой всей комнате, включая
+        // автора: запрещённый элемент не появляется у других даже на время.
+        this.server.to(boardRoom(boardId)).emit(COLLAB_EVENTS.docUpdate, {
+          update: result.broadcastUpdate,
+        });
+
+        return this.docUpdateFailure(boardId, 'ELEMENT_LIMIT');
+      }
+
+      socket.to(boardRoom(boardId)).emit(COLLAB_EVENTS.docUpdate, { update });
+
+      if (result.warning) {
+        return { ok: true, n: result.n, warning: result.warning };
+      }
+
+      return { ok: true, n: result.n };
     } catch (error) {
-      this.logger.warn('Failed to handle doc:update', error);
-      return this.invalidUpdateAck(boardId);
+      this.logger.warn('Failed to handle doc update', error);
+      return this.docUpdateFailure(boardId, 'INVALID_UPDATE');
     }
   }
 
-  /** Отказ на `doc:update` всегда несёт актуальный номер «всё, что в памяти». */
-  private invalidUpdateAck(boardId: string): DocUpdateAck {
+  /** Отказ на правку всегда несёт актуальный номер «всё, что в памяти». */
+  private docUpdateFailure(
+    boardId: string,
+    code: DocUpdateFailure['code'],
+  ): DocUpdateFailure {
     return {
       ok: false,
       n: this.documents.mark(boardId),
-      code: 'INVALID_UPDATE',
+      code,
     };
   }
 }

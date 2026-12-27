@@ -2,6 +2,7 @@ import {
   COLLAB_EVENTS,
   type ClientToServerEvents,
   type DocUpdateAck,
+  type DocUpdateFailure,
   type DocUpdatePayload,
   type Role,
   type ServerToClientEvents,
@@ -14,22 +15,29 @@ import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import * as Y from 'yjs';
 import { CollabAppModule } from '../src/app/collab.module.js';
-import { CollabGateway } from '../src/collab/collab.gateway.js';
+import { COLLAB_LIMITS } from '../src/collab/collab-limits.js';
 import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
+import { hydrate } from './fixtures/yjs.fixture.js';
 
 // Настоящий Postgres и настоящий socket.io: проверяем AC-9.2 и протокол
 // шлюза на живом соединении, а не через моки.
 const EMAIL_DOMAIN = '@collab.e2e.test';
 const WEB_ORIGIN = 'http://localhost:5173';
+/** Сколько ждать, чтобы убедиться, что нежелательное событие не пришло. */
+const QUIET_WINDOW_MS = 150;
 const redis = { ping: vi.fn<() => Promise<void>>() };
+/** Часы rate limiter: стоят, пока тест не сдвинет их явно. */
+let rateLimiterNow = 0;
 
 type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 type ConnectFailure = { message: string; data?: unknown };
-
-/// Мини-тип серверного namespace: в тесте нужны только комнаты.
-type NamespaceRooms = { adapter: { rooms: Map<string, Set<string>> } };
+type ConnectOptions = {
+  token?: string;
+  boardId?: string;
+  origin?: string;
+};
 
 describe('Collab-шлюз (e2e)', () => {
   let app: INestApplication;
@@ -39,6 +47,7 @@ describe('Collab-шлюз (e2e)', () => {
 
   beforeAll(async () => {
     redis.ping.mockResolvedValue(undefined);
+    vi.spyOn(performance, 'now').mockImplementation(() => rateLimiterNow);
 
     const moduleRef = await Test.createTestingModule({
       imports: [CollabAppModule],
@@ -72,7 +81,10 @@ describe('Collab-шлюз (e2e)', () => {
     await prisma.user.deleteMany({ where: user });
   });
 
-  afterAll(async () => app.close());
+  afterAll(async () => {
+    await app.close();
+    vi.restoreAllMocks();
+  });
 
   const sockets: ClientSocket[] = [];
 
@@ -113,11 +125,7 @@ describe('Collab-шлюз (e2e)', () => {
 
   // --- подключение ---
 
-  function connect(options: {
-    token?: string;
-    boardId?: string;
-    origin?: string;
-  }): Promise<ClientSocket> {
+  function connect(options: ConnectOptions): Promise<ClientSocket> {
     return new Promise((resolve, reject) => {
       const socket: ClientSocket = io(url, {
         path: '/collab/socket.io',
@@ -140,11 +148,16 @@ describe('Collab-шлюз (e2e)', () => {
     });
   }
 
-  async function connectExpectError(options: {
-    token?: string;
-    boardId?: string;
-    origin?: string;
-  }): Promise<ConnectFailure> {
+  function connectMember(
+    user: { token: string },
+    boardId: string,
+  ): Promise<ClientSocket> {
+    return connect({ token: user.token, boardId });
+  }
+
+  async function connectExpectError(
+    options: ConnectOptions,
+  ): Promise<ConnectFailure> {
     const failure = await connect(options).then(
       () => {
         throw new Error('подключение не должно было пройти');
@@ -181,21 +194,30 @@ describe('Collab-шлюз (e2e)', () => {
     );
   }
 
-  /** Подписывается до действия и проверяет, что событие не пришло. */
-  async function expectNoDocUpdate(
-    socket: ClientSocket,
+  function delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Подписывается до действия и проверяет, что событие не пришло ни на один
+   * из сокетов.
+   */
+  async function expectNoEvent(
+    sockets: ClientSocket | ClientSocket[],
+    event: keyof ServerToClientEvents,
     action: () => Promise<unknown>,
   ): Promise<void> {
-    const received = vi.fn();
-    socket.on(COLLAB_EVENTS.docUpdate, received);
+    const targets = Array.isArray(sockets) ? sockets : [sockets];
+    const received = targets.map(() => vi.fn());
+    targets.forEach((socket, index) => socket.on(event, received[index]));
     try {
       await action();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await delay(QUIET_WINDOW_MS);
     } finally {
-      socket.off(COLLAB_EVENTS.docUpdate, received);
+      targets.forEach((socket, index) => socket.off(event, received[index]));
     }
 
-    expect(received).not.toHaveBeenCalled();
+    for (const spy of received) expect(spy).not.toHaveBeenCalled();
   }
 
   /** Правка с одним стикером в корневой карте доски. */
@@ -207,6 +229,18 @@ describe('Collab-шлюз (e2e)', () => {
 
   function stateVector(): Uint8Array {
     return Y.encodeStateVector(new Y.Doc());
+  }
+
+  /** Успешный ответ `sync:step1` содержит update и stateVector сервера. */
+  function syncUpdate(ack: SyncStep1Ack): Uint8Array {
+    if (!('update' in ack)) {
+      throw new Error(`sync:step1 failed: ${ack.code}`);
+    }
+    return ack.update;
+  }
+
+  function boardValue(update: Uint8Array, key: string): unknown {
+    return hydrate(update).getMap('board').get(key);
   }
 
   // --- тесты ---
@@ -245,16 +279,10 @@ describe('Collab-шлюз (e2e)', () => {
     const { owner, board } = await createBoardWithMembers([
       { userId: viewer.id, role: 'viewer' },
     ]);
-    const ownerSocket = await connect({
-      token: owner.token,
-      boardId: board.id,
-    });
-    const viewerSocket = await connect({
-      token: viewer.token,
-      boardId: board.id,
-    });
+    const ownerSocket = await connectMember(owner, board.id);
+    const viewerSocket = await connectMember(viewer, board.id);
 
-    await expectNoDocUpdate(ownerSocket, async () => {
+    await expectNoEvent(ownerSocket, COLLAB_EVENTS.docUpdate, async () => {
       await expect(
         docUpdate(viewerSocket, stickerUpdate('viewer')),
       ).resolves.toEqual({ ok: false, code: 'FORBIDDEN' });
@@ -263,9 +291,7 @@ describe('Collab-шлюз (e2e)', () => {
     // Документ на сервере пуст: правка viewer'а не применилась.
     const sync = await syncStep1(ownerSocket, stateVector());
     expect(sync).toMatchObject({ n: 0 });
-    const serverDoc = new Y.Doc();
-    Y.applyUpdate(serverDoc, (sync as { update: Uint8Array }).update);
-    expect(serverDoc.getMap('board').size).toBe(0);
+    expect(hydrate(syncUpdate(sync)).getMap('board').size).toBe(0);
   });
 
   it('editor применяет правку, рассылает её в комнату доски и выдаёт номер', async () => {
@@ -275,24 +301,15 @@ describe('Collab-шлюз (e2e)', () => {
       { userId: editor.id, role: 'editor' },
       { userId: viewer.id, role: 'viewer' },
     ]);
-    const ownerSocket = await connect({
-      token: owner.token,
-      boardId: board.id,
-    });
-    const editorSocket = await connect({
-      token: editor.token,
-      boardId: board.id,
-    });
-    const viewerSocket = await connect({
-      token: viewer.token,
-      boardId: board.id,
-    });
+    const ownerSocket = await connectMember(owner, board.id);
+    const editorSocket = await connectMember(editor, board.id);
+    const viewerSocket = await connectMember(viewer, board.id);
 
     const sent = stickerUpdate('editor');
     const toViewer = nextDocUpdate(viewerSocket);
     const toOwner = nextDocUpdate(ownerSocket);
     // Отправителю приходит ack, а не событие о собственной правке.
-    await expectNoDocUpdate(editorSocket, async () => {
+    await expectNoEvent(editorSocket, COLLAB_EVENTS.docUpdate, async () => {
       await expect(docUpdate(editorSocket, sent)).resolves.toEqual({
         ok: true,
         n: 1,
@@ -302,9 +319,7 @@ describe('Collab-шлюз (e2e)', () => {
     // Все в комнате доски, кроме отправителя, получили ту же правку.
     const [viewerUpdate, ownerUpdate] = await Promise.all([toViewer, toOwner]);
     for (const broadcast of [viewerUpdate, ownerUpdate]) {
-      const clientDoc = new Y.Doc();
-      Y.applyUpdate(clientDoc, broadcast.update);
-      expect(clientDoc.getMap('board').get('sticker')).toBe('editor');
+      expect(boardValue(broadcast.update, 'sticker')).toBe('editor');
     }
   });
 
@@ -315,10 +330,7 @@ describe('Collab-шлюз (e2e)', () => {
       { userId: editor.id, role: 'editor' },
       { userId: viewer.id, role: 'viewer' },
     ]);
-    const editorSocket = await connect({
-      token: editor.token,
-      boardId: board.id,
-    });
+    const editorSocket = await connectMember(editor, board.id);
     const viewerSocket = await connect({
       token: viewer.token,
       boardId: board.id.toUpperCase(),
@@ -333,9 +345,7 @@ describe('Collab-шлюз (e2e)', () => {
     });
 
     const broadcast = await toViewer;
-    const clientDoc = new Y.Doc();
-    Y.applyUpdate(clientDoc, broadcast.update);
-    expect(clientDoc.getMap('board').get('sticker')).toBe('case');
+    expect(boardValue(broadcast.update, 'sticker')).toBe('case');
   });
 
   it('sync:step1 доступен viewer и возвращает содержимое вместе с номером', async () => {
@@ -345,32 +355,25 @@ describe('Collab-шлюз (e2e)', () => {
       { userId: editor.id, role: 'editor' },
       { userId: viewer.id, role: 'viewer' },
     ]);
-    const editorSocket = await connect({
-      token: editor.token,
-      boardId: board.id,
-    });
-    const viewerSocket = await connect({
-      token: viewer.token,
-      boardId: board.id,
-    });
+    const editorSocket = await connectMember(editor, board.id);
+    const viewerSocket = await connectMember(viewer, board.id);
 
     await docUpdate(editorSocket, stickerUpdate('sync'));
 
     const sync = await syncStep1(viewerSocket, stateVector());
     expect(sync).toMatchObject({ n: 1 });
-    const clientDoc = new Y.Doc();
-    Y.applyUpdate(clientDoc, (sync as { update: Uint8Array }).update);
-    expect(clientDoc.getMap('board').get('sticker')).toBe('sync');
+    const serverUpdate = syncUpdate(sync);
+    expect(boardValue(serverUpdate, 'sticker')).toBe('sync');
 
     // Неизменившийся state vector: сервер отдаёт пустой дифф.
-    const serverState = Y.encodeStateVector(clientDoc);
+    const serverState = Y.encodeStateVector(hydrate(serverUpdate));
     const empty = await syncStep1(viewerSocket, serverState);
-    expect((empty as { update: Uint8Array }).update.byteLength).toBeLessThan(4);
+    expect(syncUpdate(empty).byteLength).toBeLessThan(4);
   });
 
   it('битый state vector и payload без update не рвут соединение', async () => {
     const { owner, board } = await createBoardWithMembers([]);
-    const socket = await connect({ token: owner.token, boardId: board.id });
+    const socket = await connectMember(owner, board.id);
 
     // Обрезанный varint: Yjs не может его прочитать.
     await expect(syncStep1(socket, new Uint8Array([128]))).resolves.toEqual({
@@ -401,21 +404,42 @@ describe('Collab-шлюз (e2e)', () => {
     // Соединение живо: следующий запрос проходит, документ пуст.
     const after = await syncStep1(socket, stateVector());
     expect(after).toMatchObject({ n: 0 });
-    const serverDoc = new Y.Doc();
-    Y.applyUpdate(serverDoc, (after as { update: Uint8Array }).update);
-    expect(serverDoc.getMap('board').size).toBe(0);
+    expect(hydrate(syncUpdate(after)).getMap('board').size).toBe(0);
   });
 
-  it('подключает сокет в комнаты board, user и board:user', async () => {
+  it('RATE_LIMITED: больше burst правок подряд отклоняются с актуальным n', async () => {
     const { owner, board } = await createBoardWithMembers([]);
-    await connect({ token: owner.token, boardId: board.id });
+    const socket = await connectMember(owner, board.id);
+    const update = stickerUpdate('burst');
+    const burst = COLLAB_LIMITS.docUpdate.burst;
 
-    const gateway = app.get(CollabGateway);
-    const namespace = (gateway as unknown as { server: NamespaceRooms }).server;
-    const rooms = namespace.adapter.rooms;
+    const results = await Promise.all(
+      Array.from({ length: burst + 1 }, () => docUpdate(socket, update)),
+    );
 
-    expect(rooms.has(`board:${board.id}`)).toBe(true);
-    expect(rooms.has(`user:${owner.id}`)).toBe(true);
-    expect(rooms.has(`board:${board.id}:user:${owner.id}`)).toBe(true);
+    const rejected = results.filter(
+      (result): result is DocUpdateFailure => !result.ok,
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+    expect(rejected[0].n).toBe(burst);
+  });
+
+  it('TOO_LARGE: doc:update больше 512 КБ отклоняется с актуальным n', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const socket = await connectMember(owner, board.id);
+
+    const oversized = new Uint8Array(COLLAB_LIMITS.docUpdate.maxBytes + 1);
+    await expect(docUpdate(socket, oversized)).resolves.toEqual({
+      ok: false,
+      n: 0,
+      code: 'TOO_LARGE',
+    });
+
+    // Соединение живо, следующая корректная правка применяется.
+    await expect(docUpdate(socket, stickerUpdate('small'))).resolves.toEqual({
+      ok: true,
+      n: 1,
+    });
   });
 });

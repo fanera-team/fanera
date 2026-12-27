@@ -2,11 +2,12 @@ import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.js';
 import { TokensModule } from '../auth/tokens/tokens.module.js';
 import { UsersModule } from '../users/users.module.js';
-import { BoardDocumentsService } from './board-documents.service.js';
+import { BoardDocumentsService } from './updates/board-documents.service.js';
 import { HandshakeService } from './handshake.service.js';
 import { CollabGateway } from './collab.gateway.js';
-import { CollabRepository } from './collab.repository.js';
 import { PrismaModule } from '../infra/prisma/prisma.module.js';
+import { RateLimiterService } from './rate-limiter.service.js';
+import { CollabRepository } from './collab.repository.js';
 
 /**
  * Фича collab: WS-шлюз, проверка handshake и Y.Doc в памяти.
@@ -20,6 +21,7 @@ import { PrismaModule } from '../infra/prisma/prisma.module.js';
     CollabRepository,
     HandshakeService,
     BoardDocumentsService,
+    RateLimiterService,
   ],
   exports: [CollabRepository],
 })
