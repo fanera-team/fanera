@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { Mock } from 'vitest';
-import { userFixture } from '../../__tests__/fixtures/user.fixture.js';
+import { userFixture } from '../../../test/fixtures/user.fixture.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { UsersService } from '../../users/users.service.js';
 import { AuthService } from '../auth.service.js';
