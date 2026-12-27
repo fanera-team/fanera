@@ -168,6 +168,61 @@ describe('BoardCanvas', () => {
     expect(rects[1]).toHaveAttribute('data-fill', '#f8dde3')
   })
 
+  test('asks before deleting the selected element and leaves it unchanged on cancel', async () => {
+    const user = userEvent.setup()
+    const sticky = {
+      ...createStickyElement({
+        x: 10,
+        y: 20,
+        w: 100,
+        h: 50,
+        z: '1',
+        createdBy: element.createdBy,
+      }),
+      text: 'Keep me',
+    }
+    store.getState().addElement(sticky)
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
+
+    await user.click(screen.getByRole('button', { name: /Keep me/ }))
+    await user.keyboard('{Enter}')
+    fireEvent.keyDown(window, { key: 'Delete' })
+
+    expect(store.getState().elements).toContainEqual(sticky)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(store.getState().elements).toContainEqual(sticky)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('deletes the selected element only after confirmation', async () => {
+    const user = userEvent.setup()
+    const sticky = {
+      ...createStickyElement({
+        x: 10,
+        y: 20,
+        w: 100,
+        h: 50,
+        z: '1',
+        createdBy: element.createdBy,
+      }),
+      text: 'Delete me',
+    }
+    store.getState().addElement(sticky)
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
+
+    await user.click(screen.getByRole('button', { name: /Delete me/ }))
+    await user.keyboard('{Enter}')
+    fireEvent.keyDown(window, { key: 'Backspace' })
+
+    expect(store.getState().elements).toContainEqual(sticky)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(store.getState().elements).not.toContainEqual(sticky)
+  })
+
   test('reports the pointer position on a left mouse button click', async () => {
     const user = userEvent.setup()
     const onClick = vi.fn()

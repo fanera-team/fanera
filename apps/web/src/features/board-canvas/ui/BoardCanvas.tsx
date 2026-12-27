@@ -26,7 +26,7 @@ import {
   type BoardSticky,
 } from '@/entities/element'
 import { ANONYMOUS_USER_ID, getCurrentUserId } from '@/shared/api'
-import type { BoardTool } from '@/shared/components/ui'
+import { ConfirmDialog, type BoardTool } from '@/shared/components/ui'
 import { getPointerPosition } from '../lib/pointer/pointer'
 import { useCanvasInteraction } from '../lib/useCanvasInteraction/useCanvasInteraction'
 import { useStickyPlacement } from '../lib/useStickyPlacement'
@@ -74,6 +74,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
   const consumedPointer = useRef<PointerEvent | null>(null)
   const [stageContent, setStageContent] = useState<HTMLDivElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [hoveringSticky, setHoveringSticky] = useState(false)
   const [background, setBackground] = useState<string>(STICKY_BACKGROUNDS.yellow)
@@ -178,9 +179,8 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
           (target.isContentEditable || target.matches('input, textarea'))
         )
           return
-        if (document) deleteBoardElement(document, selectedId)
-        else store.getState().removeElement(selectedId)
-        setSelectedId(null)
+        event.preventDefault()
+        setDeleteTargetId(selectedId)
       }
     }
 
@@ -380,6 +380,22 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
           </div>
         )
       )}
+
+      <ConfirmDialog
+        open={deleteTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTargetId(null)
+        }}
+        title={t('confirmDialog.confirm')}
+        onConfirm={() => {
+          if (deleteTargetId) {
+            if (document) deleteBoardElement(document, deleteTargetId)
+            else store.getState().removeElement(deleteTargetId)
+            setSelectedId(null)
+          }
+          setDeleteTargetId(null)
+        }}
+      />
     </div>
   )
 }
