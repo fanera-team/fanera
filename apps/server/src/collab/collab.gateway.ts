@@ -87,10 +87,7 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
         })
         .catch((error: unknown) => {
           if (!(error instanceof CollabConnectError)) {
-            this.logger.error(
-              'Handshake failed',
-              error instanceof Error ? error.stack : String(error),
-            );
+            this.logger.error('Handshake failed', error);
           }
           next(toConnectError(error));
         });
@@ -126,10 +123,7 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
         payload.data.stateVector,
       );
     } catch (error) {
-      this.logger.warn(
-        'Failed to handle sync:step1',
-        error instanceof Error ? error.stack : String(error),
-      );
+      this.logger.warn('Failed to handle sync:step1', error);
       // Соединение не рвём: просим клиента прислать полный sync заново.
       return { ok: false, code: 'INVALID_UPDATE' };
     }
@@ -154,10 +148,7 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
 
       return { ok: true, n };
     } catch (error) {
-      this.logger.warn(
-        'Failed to handle doc:update',
-        error instanceof Error ? error.stack : String(error),
-      );
+      this.logger.warn('Failed to handle doc:update', error);
       return this.invalidUpdateAck(boardId);
     }
   }

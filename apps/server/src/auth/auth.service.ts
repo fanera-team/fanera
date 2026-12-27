@@ -30,21 +30,22 @@ export class AuthService {
 
   async register(input: RegisterBody): Promise<AuthResult> {
     const passwordHash = await this.passwords.hash(input.password);
-    const { user, refreshToken } = await this.prisma.$transaction(
-      async (tx) => {
-        const user = await this.users.create(
-          {
-            email: input.email,
-            name: input.name,
-            passwordHash,
-          },
-          tx,
-        );
-        const refreshToken = await this.refreshSessions.issue(user.id, tx);
-        return { user, refreshToken };
-      },
-    );
-    return { body: await this.accessResponse(user), refreshToken };
+    const created = await this.prisma.$transaction(async (tx) => {
+      const user = await this.users.create(
+        {
+          email: input.email,
+          name: input.name,
+          passwordHash,
+        },
+        tx,
+      );
+      const refreshToken = await this.refreshSessions.issue(user.id, tx);
+      return { user, refreshToken };
+    });
+    return {
+      body: await this.accessResponse(created.user),
+      refreshToken: created.refreshToken,
+    };
   }
 
   async login(input: LoginBody): Promise<AuthResult> {
