@@ -12,7 +12,12 @@ export function createCollabSocket(boardId: string) {
   return io(`${location.origin}${COLLAB_SOCKET_NAMESPACE}`, {
     path: COLLAB_SOCKET_PATH,
     transports: ['websocket'],
-    auth: { token: getAccessToken(), protocolVersion: 1 },
+    // функция нужна, чтобы Socket.IO мог получить
+    // актуальный access-токен во время handshake,
+    // например при переподключении токен уже мог обновиться
+    auth: (sendPayload) => {
+      sendPayload({ token: getAccessToken(), protocolVersion: 1 })
+    },
     query: { boardId },
     autoConnect: false,
     reconnectionDelay: 500,

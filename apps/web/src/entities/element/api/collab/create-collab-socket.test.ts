@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCollabSocket } from './create-collab-socket'
 
+type AuthCallback = (data: { token: string | null; protocolVersion: number }) => void
+
 const { getAccessTokenMock, ioMock } = vi.hoisted(() => ({
   getAccessTokenMock: vi.fn(),
   ioMock: vi.fn(),
@@ -10,6 +12,10 @@ vi.mock('socket.io-client', () => ({ io: ioMock }))
 vi.mock('@/shared/api', () => ({ getAccessToken: getAccessTokenMock }))
 
 const BOARD_ID = '11111111-1111-4111-8111-111111111111'
+
+function socketOptions() {
+  return ioMock.mock.calls[0]?.[1] as { auth: (callback: AuthCallback) => void }
+}
 
 beforeEach(() => {
   ioMock.mockReset()
@@ -29,13 +35,18 @@ describe('createCollabSocket', () => {
       expect.objectContaining({
         path: '/collab/socket.io',
         transports: ['websocket'],
-        auth: { token: 'access-token', protocolVersion: 1 },
+        auth: expect.any(Function),
         query: { boardId: BOARD_ID },
         reconnectionDelay: 500,
         reconnectionDelayMax: 10_000,
         randomizationFactor: 0.5,
+        autoConnect: false,
       }),
     )
+
+    const callback = vi.fn()
+    socketOptions().auth(callback)
+    expect(callback).toHaveBeenCalledWith({ token: 'access-token', protocolVersion: 1 })
     expect(result).toBe(socket)
   })
 
@@ -49,24 +60,18 @@ describe('createCollabSocket', () => {
     expect(url).not.toContain('access-token')
   })
 
-  it('takes the current access token for every new socket', () => {
+  it('reads the current access token on every authentication attempt', () => {
     ioMock.mockReturnValue({ id: 'socket' })
+    createCollabSocket(BOARD_ID)
     getAccessTokenMock.mockReturnValueOnce('first-token')
     getAccessTokenMock.mockReturnValueOnce('second-token')
+    const callback = vi.fn()
 
-    createCollabSocket(BOARD_ID)
-    createCollabSocket(BOARD_ID)
+    socketOptions().auth(callback)
+    socketOptions().auth(callback)
 
     expect(getAccessTokenMock).toHaveBeenCalledTimes(2)
-    expect(ioMock).toHaveBeenNthCalledWith(
-      1,
-      expect.any(String),
-      expect.objectContaining({ auth: { token: 'first-token', protocolVersion: 1 } }),
-    )
-    expect(ioMock).toHaveBeenNthCalledWith(
-      2,
-      expect.any(String),
-      expect.objectContaining({ auth: { token: 'second-token', protocolVersion: 1 } }),
-    )
+    expect(callback).toHaveBeenNthCalledWith(1, { token: 'first-token', protocolVersion: 1 })
+    expect(callback).toHaveBeenNthCalledWith(2, { token: 'second-token', protocolVersion: 1 })
   })
 })
