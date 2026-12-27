@@ -2,6 +2,9 @@ import {
   COLLAB_EVENTS,
   COLLAB_SOCKET_NAMESPACE,
   COLLAB_SOCKET_PATH,
+  type AwarenessUpdateEvent,
+  type AwarenessUpdateItem,
+  awarenessUpdatePayloadSchema,
   type ClientToServerEvents,
   type ConnectError,
   type DocUpdateAck,
@@ -32,7 +35,9 @@ import type {
   Socket,
 } from 'socket.io';
 import { RequireRole } from '../access/require-role.decorator.js';
+import { AwarenessBatchService } from './awareness/awareness-batch.service.js';
 import { BoardDocumentsService } from './updates/board-documents.service.js';
+import { AwarenessService } from './awareness/awareness.service.js';
 import {
   CollabConnectError,
   type CollabConnectResult,
@@ -67,7 +72,7 @@ const boardUserRoom = (boardId: string, userId: string) =>
 
 /**
  * WebSocket-шлюз collab (T2-06): проверка на handshake, комнаты доски,
- * приём правок Yjs, лимиты событий и presence (T2-11).
+ * приём правок Yjs, лимиты событий, presence и awareness (T2-11).
  * Права на запись объявляются через `@RequireRole`, а проверяет их
  * `WsBoardRoleInterceptor` и отвечает отказом в ack.
  */
@@ -91,8 +96,10 @@ export class CollabGateway
     private readonly handshake: HandshakeService,
     private readonly documents: BoardDocumentsService,
     private readonly presence: PresenceService,
+    private readonly awareness: AwarenessService,
     private readonly rateLimiter: RateLimiterService,
     private readonly chunks: SyncChunkService,
+    private readonly awarenessBatch: AwarenessBatchService,
   ) {}
 
   afterInit(server: CollabNamespace): void {
@@ -137,6 +144,14 @@ export class CollabGateway
       role,
     });
     this.emitPresenceSnapshot(boardId);
+
+    const awarenessStates = this.awareness.statesForBoard(boardId);
+    if (awarenessStates.length > 0) {
+      socket.emit(
+        COLLAB_EVENTS.awarenessUpdate,
+        awarenessStates.length === 1 ? awarenessStates[0] : awarenessStates,
+      );
+    }
   }
 
   handleDisconnect(socket: CollabSocket): void {
@@ -147,6 +162,11 @@ export class CollabGateway
 
     this.presence.leave(boardId, socket.id);
     this.emitPresenceSnapshot(boardId);
+
+    const removal = this.awareness.removeSocket(socket.id);
+    if (removal) {
+      this.broadcastAwareness(removal.boardId, removal.item);
+    }
   }
 
   @SubscribeMessage(COLLAB_EVENTS.syncStep1)
@@ -227,6 +247,33 @@ export class CollabGateway
     return this.applyClientUpdate(socket, result.update);
   }
 
+  @SubscribeMessage(COLLAB_EVENTS.awarenessUpdate)
+  onAwarenessUpdate(
+    @ConnectedSocket() socket: CollabSocket,
+    @MessageBody() body: unknown,
+  ): void {
+    if (!this.rateLimiter.takeAwarenessUpdate(socket.id)) return;
+
+    const payload = awarenessUpdatePayloadSchema.safeParse(body);
+    if (
+      !payload.success ||
+      payload.data.update.byteLength > COLLAB_LIMITS.awareness.maxBytes
+    ) {
+      return;
+    }
+
+    const { boardId, userId } = socket.data;
+    const relay = this.awareness.acceptUpdate(
+      socket.id,
+      boardId,
+      userId,
+      payload.data.update,
+    );
+    if (!relay) return;
+
+    this.broadcastAwareness(boardId, relay.item, socket.id);
+  }
+
   /**
    * Общий путь правки от клиента (`doc:update` и собранный `sync:chunk`):
    * применить с проверкой лимита элементов и разослать правку (и починку).
@@ -270,6 +317,38 @@ export class CollabGateway
     this.server
       .to(boardRoom(boardId))
       .emit(COLLAB_EVENTS.presenceSnapshot, snapshot);
+  }
+
+  /**
+   * Рассылает awareness в комнату. Для больших комнат копит пачки раз в 50 мс
+   * по доске; пачка уходит всей комнате, включая автора — получатель
+   * отбрасывает обновления со своим userId. `excludedSocketId` исключает
+   * отправителя в небольшой комнате.
+   */
+  private broadcastAwareness(
+    boardId: string,
+    item: AwarenessUpdateItem,
+    excludedSocketId?: string,
+  ): void {
+    const batched = this.awarenessBatch.enqueue(
+      boardId,
+      this.presence.userCount(boardId),
+      item,
+      (items) => this.emitAwareness(boardId, items),
+    );
+    if (batched) return;
+
+    this.emitAwareness(boardId, item, excludedSocketId);
+  }
+
+  private emitAwareness(
+    boardId: string,
+    payload: AwarenessUpdateEvent,
+    excludedSocketId?: string,
+  ): void {
+    const target = this.server.to(boardRoom(boardId));
+    const emitter = excludedSocketId ? target.except(excludedSocketId) : target;
+    emitter.emit(COLLAB_EVENTS.awarenessUpdate, payload);
   }
 
   /** Отказ на правку всегда несёт актуальный номер «всё, что в памяти». */

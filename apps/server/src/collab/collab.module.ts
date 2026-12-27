@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { AccessModule } from '../access/access.module.js';
 import { TokensModule } from '../auth/tokens/tokens.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { AwarenessBatchService } from './awareness/awareness-batch.service.js';
 import { BoardDocumentsService } from './updates/board-documents.service.js';
+import { AwarenessService } from './awareness/awareness.service.js';
 import { HandshakeService } from './handshake.service.js';
 import { PresenceService } from './presence/presence.service.js';
 import { CollabGateway } from './collab.gateway.js';
@@ -24,8 +26,10 @@ import { SyncChunkService } from './updates/sync-chunk.service.js';
     HandshakeService,
     BoardDocumentsService,
     PresenceService,
+    AwarenessService,
     RateLimiterService,
     SyncChunkService,
+    AwarenessBatchService,
   ],
   exports: [CollabRepository],
 })

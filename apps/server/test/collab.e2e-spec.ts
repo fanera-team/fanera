@@ -1,14 +1,15 @@
 import {
   COLLAB_EVENTS,
+  type AwarenessUpdateEvent,
   type ClientToServerEvents,
   type DocUpdateAck,
   type DocUpdateFailure,
   type DocUpdatePayload,
   type PresenceSnapshot,
-  type SyncChunkAck,
-  type SyncChunkPayload,
   type Role,
   type ServerToClientEvents,
+  type SyncChunkAck,
+  type SyncChunkPayload,
   type SyncStep1Ack,
 } from '@fanera/contracts';
 import type { INestApplication } from '@nestjs/common';
@@ -27,6 +28,10 @@ import { COLLAB_LIMITS } from '../src/collab/collab-limits.js';
 import { AccessTokenService } from '../src/auth/tokens/access-token.service.js';
 import { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { RedisService } from '../src/infra/redis/redis.service.js';
+import {
+  awarenessUpdate,
+  decodeAwareness,
+} from './fixtures/awareness.fixture.js';
 import { hydrate } from './fixtures/yjs.fixture.js';
 
 // Настоящий Postgres и настоящий socket.io: проверяем AC-9.2 и протокол
@@ -35,12 +40,11 @@ const EMAIL_DOMAIN = '@collab.e2e.test';
 const WEB_ORIGIN = 'http://localhost:5173';
 /** Сколько ждать, чтобы убедиться, что нежелательное событие не пришло. */
 const QUIET_WINDOW_MS = 150;
+/** Сдвиг управляемых часов, достаточный для восстановления токена rate limit. */
+const RATE_REFILL_MS = 100;
 const redis = { ping: vi.fn<() => Promise<void>>() };
 /** Часы rate limiter: стоят, пока тест не сдвинет их явно. */
 let rateLimiterNow = 0;
-
-/** Сдвиг управляемых часов, достаточный для восстановления токена rate limit. */
-const RATE_REFILL_MS = 100;
 
 function advanceRateLimiterClock(ms: number): void {
   rateLimiterNow += ms;
@@ -190,7 +194,7 @@ describe('Collab-шлюз (e2e)', () => {
   }
 
   async function connectExpectError(
-    options: ConnectOptions,
+    options: Omit<ConnectOptions, 'endpoint'>,
   ): Promise<ConnectFailure> {
     const failure = await connect(options).then(
       () => {
@@ -305,6 +309,11 @@ describe('Collab-шлюз (e2e)', () => {
     for (const spy of received) expect(spy).not.toHaveBeenCalled();
   }
 
+  /** Обновление курсора одного awareness-клиента. */
+  function cursorUpdate(clientID: number, x: number, y: number): Uint8Array {
+    return awarenessUpdate([[clientID, 1, { cursor: { x, y } }]]);
+  }
+
   /** Правка с одним стикером в корневой карте доски. */
   function stickerUpdate(text: string): Uint8Array {
     const doc = new Y.Doc();
@@ -389,6 +398,10 @@ describe('Collab-шлюз (e2e)', () => {
     return lastAck;
   }
 
+  function awarenessItems(event: AwarenessUpdateEvent) {
+    return Array.isArray(event) ? event : [event];
+  }
+
   function trackPresence(socket: ClientSocket): PresenceSnapshot[] {
     const snapshots: PresenceSnapshot[] = [];
     socket.on(COLLAB_EVENTS.presenceSnapshot, (snapshot) =>
@@ -402,6 +415,12 @@ describe('Collab-шлюз (e2e)', () => {
     count: number,
   ): PresenceSnapshot | undefined {
     return snapshots.find((snapshot) => snapshot.users.length === count);
+  }
+
+  function nextAwareness(socket: ClientSocket): Promise<AwarenessUpdateEvent> {
+    return new Promise((resolve) =>
+      socket.once(COLLAB_EVENTS.awarenessUpdate, resolve),
+    );
   }
 
   async function waitUntil<T>(
@@ -590,6 +609,226 @@ describe('Collab-шлюз (e2e)', () => {
     const after = await syncStep1(socket, stateVector());
     expect(after).toMatchObject({ n: 0 });
     expect(hydrate(syncUpdate(after)).getMap('board').size).toBe(0);
+  });
+
+  it('AC-4.3: presence:snapshot содержит участников, awareness несёт userId автора', async () => {
+    const viewer = await createUser('Viewer');
+    const { owner, board } = await createBoardWithMembers([
+      { userId: viewer.id, role: 'viewer' },
+    ]);
+
+    const { socket: ownerSocket, snapshots: ownerSnapshots } =
+      await connectWithPresence({ token: owner.token, boardId: board.id });
+    const { socket: viewerSocket, snapshots: viewerSnapshots } =
+      await connectWithPresence({ token: viewer.token, boardId: board.id });
+
+    const ownerUsers = await waitUntil(
+      () => snapshotWithUsers(ownerSnapshots, 2)?.users,
+    );
+    const viewerUsers = await waitUntil(
+      () => snapshotWithUsers(viewerSnapshots, 2)?.users,
+    );
+    for (const users of [ownerUsers, viewerUsers]) {
+      expect(users).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            userId: owner.id,
+            name: 'Owner',
+            avatarUrl: null,
+            role: 'owner',
+          }),
+          expect.objectContaining({
+            userId: viewer.id,
+            name: 'Viewer',
+            avatarUrl: null,
+            role: 'viewer',
+          }),
+        ]),
+      );
+      for (const user of users) {
+        expect(user.color).toMatch(/^#[0-9a-fA-F]{6}$/);
+      }
+    }
+
+    const received = nextAwareness(ownerSocket);
+    viewerSocket.emit(COLLAB_EVENTS.awarenessUpdate, {
+      update: cursorUpdate(7001, 10, 20),
+    });
+
+    const event = await received;
+    const own = awarenessItems(event).find((item) => item.userId === viewer.id);
+    expect(own).toBeDefined();
+    expect(own && decodeAwareness(own.update)).toEqual([
+      { clientID: 7001, clock: 1, state: { cursor: { x: 10, y: 20 } } },
+    ]);
+  });
+
+  it('AC-4.4: закрытая вкладка пропадает из presence и awareness', async () => {
+    const viewer = await createUser('Viewer');
+    const { owner, board } = await createBoardWithMembers([
+      { userId: viewer.id, role: 'viewer' },
+    ]);
+
+    const { socket: ownerSocket, snapshots } = await connectWithPresence({
+      token: owner.token,
+      boardId: board.id,
+    });
+    const viewerSocket = await connectMember(viewer, board.id);
+
+    await waitUntil(() => snapshotWithUsers(snapshots, 2));
+
+    const cursorReceived = nextAwareness(ownerSocket);
+    viewerSocket.emit(COLLAB_EVENTS.awarenessUpdate, {
+      update: cursorUpdate(7002, 1, 1),
+    });
+    await cursorReceived;
+
+    // В snapshots уже лежат начальный снимок с одним owner и снимок с двумя
+    // участниками — после закрытия смотрим только новые снимки.
+    const snapshotsBeforeLeave = snapshots.length;
+    const removalReceived = nextAwareness(ownerSocket);
+    viewerSocket.close();
+
+    const afterLeave = await waitUntil(() =>
+      snapshots
+        .slice(snapshotsBeforeLeave)
+        .find(
+          (snapshot) =>
+            snapshot.users.length === 1 &&
+            snapshot.users[0].userId === owner.id,
+        ),
+    );
+    expect(afterLeave.users.map((user) => user.userId)).toEqual([owner.id]);
+
+    const removal = await removalReceived;
+    const item = awarenessItems(removal).find(
+      (entry) => entry.userId === viewer.id,
+    );
+    expect(item).toBeDefined();
+    expect(item && decodeAwareness(item.update)).toEqual([
+      { clientID: 7002, clock: 2, state: null },
+    ]);
+  });
+
+  it('новый участник получает текущие awareness-состояния доски', async () => {
+    const viewer = await createUser('Viewer');
+    const late = await createUser('Late');
+    const { owner, board } = await createBoardWithMembers([
+      { userId: viewer.id, role: 'viewer' },
+      { userId: late.id, role: 'viewer' },
+    ]);
+    const ownerSocket = await connectMember(owner, board.id);
+    const viewerSocket = await connectMember(viewer, board.id);
+
+    const receivedByOwner = nextAwareness(ownerSocket);
+    viewerSocket.emit(COLLAB_EVENTS.awarenessUpdate, {
+      update: cursorUpdate(7003, 3, 4),
+    });
+    await receivedByOwner;
+
+    const lateEvents: AwarenessUpdateEvent[] = [];
+    await connect({ token: late.token, boardId: board.id }, (socket) => {
+      socket.on(COLLAB_EVENTS.awarenessUpdate, (event) =>
+        lateEvents.push(event),
+      );
+    });
+    const event = await waitUntil(() =>
+      lateEvents.find((item) =>
+        awarenessItems(item).some((entry) => entry.userId === viewer.id),
+      ),
+    );
+    const item = awarenessItems(event).find(
+      (entry) => entry.userId === viewer.id,
+    );
+    expect(item && decodeAwareness(item.update)).toEqual([
+      { clientID: 7003, clock: 1, state: { cursor: { x: 3, y: 4 } } },
+    ]);
+  });
+
+  it('отбрасывает awareness:update больше лимита размера', async () => {
+    const viewer = await createUser('Viewer');
+    const { owner, board } = await createBoardWithMembers([
+      { userId: viewer.id, role: 'viewer' },
+    ]);
+    const ownerSocket = await connectMember(owner, board.id);
+    const viewerSocket = await connectMember(viewer, board.id);
+
+    const oversized = awarenessUpdate([
+      [
+        9001,
+        1,
+        {
+          cursor: { x: 1, y: 1 },
+          padding: 'x'.repeat(COLLAB_LIMITS.awareness.maxBytes),
+        },
+      ],
+    ]);
+    expect(oversized.byteLength).toBeGreaterThan(
+      COLLAB_LIMITS.awareness.maxBytes,
+    );
+
+    await expectNoEvent(
+      ownerSocket,
+      COLLAB_EVENTS.awarenessUpdate,
+      async () => {
+        viewerSocket.emit(COLLAB_EVENTS.awarenessUpdate, {
+          update: oversized,
+        });
+      },
+    );
+
+    // Следующий корректный update проходит: сокет и awareness живы.
+    const next = nextAwareness(ownerSocket);
+    viewerSocket.emit(COLLAB_EVENTS.awarenessUpdate, {
+      update: cursorUpdate(9002, 1, 1),
+    });
+    const event = await next;
+    expect(
+      awarenessItems(event).some((item) => item.userId === viewer.id),
+    ).toBe(true);
+  });
+
+  it('в большой комнате awareness разных авторов приходит одной пачкой', async () => {
+    // Owner добавляет +1 к числу людей, поэтому участников ровно порог.
+    const memberCount = COLLAB_LIMITS.awareness.batchThreshold;
+    const members = await Promise.all(
+      Array.from({ length: memberCount }, (_, index) =>
+        createUser(`Member ${index}`),
+      ),
+    );
+    const { owner, board } = await createBoardWithMembers(
+      members.map((member) => ({ userId: member.id, role: 'viewer' as const })),
+    );
+
+    const { socket: ownerSocket, snapshots } = await connectWithPresence({
+      token: owner.token,
+      boardId: board.id,
+    });
+    const memberSockets = await Promise.all(
+      members.map((member) => connectMember(member, board.id)),
+    );
+    await waitUntil(() => snapshotWithUsers(snapshots, memberCount + 1));
+
+    const events: AwarenessUpdateEvent[] = [];
+    ownerSocket.on(COLLAB_EVENTS.awarenessUpdate, (event) =>
+      events.push(event),
+    );
+
+    memberSockets[0].emit(COLLAB_EVENTS.awarenessUpdate, {
+      update: cursorUpdate(12001, 1, 1),
+    });
+    memberSockets[1].emit(COLLAB_EVENTS.awarenessUpdate, {
+      update: cursorUpdate(12002, 2, 2),
+    });
+
+    await waitUntil(() => (events.length >= 1 ? events : undefined));
+    await delay(QUIET_WINDOW_MS);
+
+    expect(events).toHaveLength(1);
+    expect(Array.isArray(events[0])).toBe(true);
+    expect(awarenessItems(events[0]).map((item) => item.userId)).toEqual(
+      expect.arrayContaining([members[0].id, members[1].id]),
+    );
   });
 
   it('RATE_LIMITED: больше burst правок подряд отклоняются с актуальным n', async () => {
