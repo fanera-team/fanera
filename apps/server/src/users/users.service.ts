@@ -1,4 +1,4 @@
-import type { Me } from '@fanera/contracts';
+import type { Me, UpdateMeBody } from '@fanera/contracts';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { isUniqueViolation } from '../infra/prisma/is-unique-violation.js';
@@ -29,6 +29,16 @@ export class UsersService {
 
   async findById(id: string): Promise<Me | null> {
     const user = await this.users.findById(id);
+    return user === null ? null : toMe(user);
+  }
+
+  /**
+   * Пустое тело допустимо по rest_api.yml: ничего не пишем в базу
+   * и возвращаем текущий профиль.
+   */
+  async updateProfile(id: string, data: UpdateMeBody): Promise<Me | null> {
+    if (data.name === undefined) return this.findById(id);
+    const user = await this.users.updateProfile(id, { name: data.name });
     return user === null ? null : toMe(user);
   }
 

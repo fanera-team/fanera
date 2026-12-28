@@ -11,6 +11,7 @@ describe('UsersService', () => {
     findById: vi.fn(),
     findByEmail: vi.fn(),
     findForAuthenticationByEmail: vi.fn(),
+    updateProfile: vi.fn(),
   };
   let service: UsersService;
 
@@ -41,6 +42,35 @@ describe('UsersService', () => {
       avatarUrl: null,
     });
     expect(repository.create).toHaveBeenCalledWith(undefined, input);
+  });
+
+  it('обновляет имя и возвращает публичный профиль', async () => {
+    repository.updateProfile.mockResolvedValue({ ...user, name: 'Новое' });
+
+    await expect(
+      service.updateProfile(user.id, { name: 'Новое' }),
+    ).resolves.toEqual({ ...user, name: 'Новое', avatarUrl: null });
+    expect(repository.updateProfile).toHaveBeenCalledWith(user.id, {
+      name: 'Новое',
+    });
+  });
+
+  it('возвращает null при обновлении, если пользователя нет', async () => {
+    repository.updateProfile.mockResolvedValue(null);
+
+    await expect(
+      service.updateProfile(user.id, { name: 'Новое' }),
+    ).resolves.toBeNull();
+  });
+
+  it('при пустом теле ничего не пишет и возвращает текущий профиль', async () => {
+    repository.findById.mockResolvedValue(user);
+
+    await expect(service.updateProfile(user.id, {})).resolves.toEqual({
+      ...user,
+      avatarUrl: null,
+    });
+    expect(repository.updateProfile).not.toHaveBeenCalled();
   });
 
   it('ищет по id и email без передачи хэша в публичный результат', async () => {
