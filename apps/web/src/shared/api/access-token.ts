@@ -1,11 +1,18 @@
-let accessToken: string | null = null
+interface AccessSession {
+  readonly token: string
+  readonly userId: string
+}
 
-export const getAccessToken = () => accessToken
+let accessSession: AccessSession | null = null
 
-export const setAccessToken = (token: string) => {
-  accessToken = token
+export const getAccessSession = () => accessSession
+
+export const getAccessToken = () => accessSession?.token ?? null
+
+export const setAccessToken = (token: string, userId: string) => {
+  accessSession = { token, userId }
 }
 
 export const clearAccessToken = () => {
-  accessToken = null
+  accessSession = null
 }
