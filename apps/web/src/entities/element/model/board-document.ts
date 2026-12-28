@@ -13,13 +13,35 @@ export type BoardDocument = {
 
 export const BoardDocumentContext = createContext<BoardDocument | null>(null)
 
+/** Кэш плоских моделей: одна модель на Y.Map элемента. */
+const elementModels = new WeakMap<Y.Map<unknown>, BoardElement>()
+
 /** Создаёт Y.Doc для доски и его коллекции элементов и мета-данных. */
 export function createBoardDocument(boardId: string): BoardDocument {
   const doc = new Y.Doc()
+  const elements = doc.getMap<Y.Map<unknown>>('elements')
+
+  // Сбрасываем модель только у элемента, чьё поле или вложенный тип изменились.
+  elements.observeDeep((events) => {
+    for (const event of events) {
+      const [elementId] = event.path
+      if (typeof elementId === 'string') {
+        const element = elements.get(elementId)
+        if (element) elementModels.delete(element)
+        continue
+      }
+
+      // Удаление или замена элемента в корневой карте не содержит его id в path.
+      for (const change of event.keys.values()) {
+        if (change.oldValue instanceof Y.Map) elementModels.delete(change.oldValue)
+      }
+    }
+  })
+
   return {
     boardId,
     doc,
-    elements: doc.getMap<Y.Map<unknown>>('elements'),
+    elements,
     meta: doc.getMap<unknown>('meta'),
   }
 }
@@ -38,7 +60,12 @@ export function useOptionalBoardDocument() {
 
 /** Преобразует Y.Map элемента в плоский объект модели для React. */
 function readElement(element: Y.Map<unknown>): BoardElement {
-  return element.toJSON() as BoardElement
+  const cached = elementModels.get(element)
+  if (cached) return cached
+
+  const model = element.toJSON() as BoardElement
+  elementModels.set(element, model)
+  return model
 }
 
 /** Возвращает все элементы доски из Y.Doc в виде массива моделей. */

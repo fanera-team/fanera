@@ -8,6 +8,7 @@ import {
   addBoardElement,
   createBoardDocument,
   deleteBoardElement,
+  getBoardElements,
   moveBoardSticky,
   updateBoardElement,
   useBoardElementsYjs,
@@ -163,6 +164,29 @@ describe('board document', () => {
     }
   })
 
+  it('reuses models of unchanged elements when one element changes', () => {
+    const document = createBoardDocument('board-id')
+    addBoardElement(document, sticky(STICKY_A, '1'))
+    addBoardElement(document, sticky(STICKY_B, '2'))
+
+    const before = getBoardElements(document)
+    const beforeA = before.find((element) => element.id === STICKY_A)
+    const beforeB = before.find((element) => element.id === STICKY_B)
+
+    updateBoardElement(document, STICKY_A, {
+      text: 'updated',
+      style: { fill: '#000000' },
+    })
+
+    const after = getBoardElements(document)
+    expect(after.find((element) => element.id === STICKY_A)).not.toBe(beforeA)
+    expect(after.find((element) => element.id === STICKY_B)).toBe(beforeB)
+    expect(after.find((element) => element.id === STICKY_A)).toMatchObject({
+      text: 'updated',
+      style: { fill: '#000000' },
+    })
+  })
+
   it('moves a sticky by changing z while keeping its other fields', () => {
     const document = createBoardDocument('board-id')
     addBoardElement(document, sticky(STICKY_A, '1'))
@@ -210,5 +234,27 @@ describe('useBoardElementsYjs', () => {
 
     act(() => updateBoardElement(document, STICKY_A, { text: 'updated' }))
     expect(result.current?.[0]).toMatchObject({ id: STICKY_A, text: 'updated' })
+  })
+
+  it('keeps references to unchanged element models when one element changes', () => {
+    const document = createBoardDocument('board-id')
+    const { result } = renderHook(() => useBoardElementsYjs(), {
+      wrapper: wrapperFor(document),
+    })
+
+    act(() => {
+      addBoardElement(document, sticky(STICKY_A, '1'))
+      addBoardElement(document, sticky(STICKY_B, '2'))
+    })
+
+    const before = result.current
+    const beforeA = before?.find((element) => element.id === STICKY_A)
+    const beforeB = before?.find((element) => element.id === STICKY_B)
+
+    act(() => updateBoardElement(document, STICKY_A, { text: 'updated' }))
+
+    const after = result.current
+    expect(after?.find((element) => element.id === STICKY_A)).not.toBe(beforeA)
+    expect(after?.find((element) => element.id === STICKY_B)).toBe(beforeB)
   })
 })
