@@ -4,9 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authQueryKey } from '@/features/auth'
 import { clearAccessToken, getAccessToken } from '@/shared/api'
-import { mockAuthResponse } from '@/shared/api/test-fixtures'
+import { mockAuthResponse, mockOtherAuthResponse } from '@/shared/api/test-fixtures'
 import { i18n } from '@/shared/lib/i18n'
 import App from './App'
+import { queryClient as appQueryClient } from './query-client'
 import { router } from './router'
 
 vi.mock('react-konva', async () => {
@@ -27,15 +28,15 @@ vi.mock('react-konva', async () => {
   }
 })
 
-function renderApp() {
-  const queryClient = new QueryClient({
+function renderApp(
+  queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
       },
     },
-  })
-
+  }),
+) {
   render(
     <QueryClientProvider client={queryClient}>
       <App />
@@ -60,6 +61,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals()
   clearAccessToken()
+  appQueryClient.clear()
 })
 
 describe('Root route', () => {
@@ -108,14 +110,67 @@ describe('Board route', () => {
   })
 
   it('opens the board from the boards page', async () => {
+    const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
+    const boardId = '2d6d7df4-bedf-4f4a-9a9b-5066672e6e90'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return Response.json(mockAuthResponse)
+        if (path === '/api/workspaces') return Response.json({ items: [] })
+        if (path === `/api/workspaces/${workspaceId}/boards`) {
+          return Response.json({
+            items: [
+              {
+                id: boardId,
+                title: 'Release plan',
+                owner: mockAuthResponse.user,
+                myRole: 'owner',
+                updatedAt: '2026-12-09T12:00:00Z',
+              },
+            ],
+            nextCursor: null,
+          })
+        }
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
     const user = userEvent.setup()
-    await router.navigate('/w/1')
+    await router.navigate(`/w/${workspaceId}`)
 
     renderApp()
 
-    await user.click(await screen.findByRole('button', { name: 'Open board' }))
+    await user.click(await screen.findByRole('button', { name: /^Release plan/ }))
 
-    expect(router.state.location.pathname).toBe('/b/demo')
+    expect(router.state.location.pathname).toBe(`/b/${boardId}`)
+  })
+
+  it('returns to sign-in when refreshing a board request yields another account', async () => {
+    const workspaceId = '2841e293-0869-456f-a9f1-633f7b6218d4'
+    const listPath = `/api/workspaces/${workspaceId}/boards`
+    const refresh = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(mockAuthResponse))
+      .mockResolvedValueOnce(Response.json(mockOtherAuthResponse))
+    const list = vi.fn(() => new Response(null, { status: 401 }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (path: string) => {
+        if (path === '/api/auth/refresh') return refresh()
+        if (path === '/api/workspaces') return Response.json({ items: [] })
+        if (path === listPath) return list()
+        throw new Error(`Unexpected request: ${path}`)
+      }),
+    )
+    await router.navigate(`/w/${workspaceId}`)
+
+    renderApp(appQueryClient)
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/login')
+    expect(appQueryClient.getQueryData(authQueryKey)).toBeNull()
+    expect(getAccessToken()).toBeNull()
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(list).toHaveBeenCalledTimes(1)
   })
 })
 

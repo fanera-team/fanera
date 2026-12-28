@@ -11,3 +11,9 @@ export const mockAuthResponse = authResponseSchema.parse({
   expiresIn: 900,
   user: mockUser,
 })
+
+export const mockOtherAuthResponse = authResponseSchema.parse({
+  ...mockAuthResponse,
+  accessToken: 'other-test-access-token',
+  user: { ...mockUser, id: '84c79d63-2317-4e16-8f02-d2759ec6be14', name: 'Other User' },
+})

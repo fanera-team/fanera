@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearAccessToken, getAccessToken, setAccessToken } from './access-token'
 import { ApiError } from './api-error'
-import { logout, refreshSession, subscribeToSessionExpiry } from './auth'
+import {
+  getCurrentUserId,
+  login,
+  logout,
+  refreshSession,
+  register,
+  subscribeToSessionExpiry,
+} from './auth'
 import { mockAuthResponse } from './test-fixtures'
 
 afterEach(() => {
@@ -11,7 +18,7 @@ afterEach(() => {
 
 describe('logout', () => {
   it('сохраняет токен и не уведомляет подписчиков при ошибке выхода', async () => {
-    setAccessToken(mockAuthResponse.accessToken)
+    setAccessToken(mockAuthResponse.accessToken, mockAuthResponse.user.id)
     const fetchMock = vi.fn(async () => new Response(null, { status: 503 }))
     vi.stubGlobal('fetch', fetchMock)
     const listener = vi.fn()
@@ -53,3 +60,20 @@ describe('logout', () => {
     expect(getAccessToken()).toBeNull()
   })
 })
+
+it.each(['login', 'register'] as const)(
+  'binds the session to the user returned by %s',
+  async (action) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(mockAuthResponse)),
+    )
+    const credentials = { email: 'user@example.com', password: 'test-password' }
+
+    if (action === 'login') await login(credentials)
+    else await register({ ...credentials, name: 'Test User' })
+
+    expect(getAccessToken()).toBe(mockAuthResponse.accessToken)
+    expect(getCurrentUserId()).toBe(mockAuthResponse.user.id)
+  },
+)
