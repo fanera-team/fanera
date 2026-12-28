@@ -25,13 +25,7 @@ const viewerBoard = boardSchema.parse({
 
 test.use({ locale: 'en-US' })
 
-test('renames from the menu and retries a failed catalog refresh without another PATCH', async ({
-  page,
-}) => {
-  let editedBoard = board
-  let updates = 0
-  let failNextRefresh = false
-  const boardListPath = `/api/workspaces/${workspaceId}/boards`
+test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: auth }))
   await page.route('**/api/workspaces', (route) =>
     route.fulfill({
@@ -47,6 +41,15 @@ test('renames from the menu and retries a failed catalog refresh without another
       },
     }),
   )
+})
+
+test('renames from the menu and retries a failed catalog refresh without another PATCH', async ({
+  page,
+}) => {
+  let editedBoard = board
+  let updates = 0
+  let failNextRefresh = false
+  const boardListPath = `/api/workspaces/${workspaceId}/boards`
   await page.route(`**${boardListPath}`, (route) => {
     if (failNextRefresh) {
       failNextRefresh = false
@@ -56,8 +59,12 @@ test('renames from the menu and retries a failed catalog refresh without another
     return route.fulfill({ json: { items, nextCursor: null } })
   })
   await page.route(`**/api/boards/${board.id}`, async (route) => {
-    updates += 1
     const request = route.request()
+    if (request.method() === 'GET') {
+      await route.fulfill({ json: editedBoard })
+      return
+    }
+    updates += 1
     expect(request.method()).toBe('PATCH')
     expect(await request.headerValue('Authorization')).toBe(`Bearer ${auth.accessToken}`)
     const body = updateBoardBodySchema.parse(request.postDataJSON())
@@ -118,3 +125,24 @@ test('renames from the menu and retries a failed catalog refresh without another
   await row.click()
   await expect(page).toHaveURL(`/b/${board.id}`)
 })
+
+for (const width of [834, 1440]) {
+  test(`keeps the rename menu in view with a long board title at ${width}px`, async ({ page }) => {
+    const title = 'W'.repeat(150)
+    await page.setViewportSize({ width, height: 900 })
+    await page.route(`**/api/workspaces/${workspaceId}/boards`, (route) =>
+      route.fulfill({ json: { items: [{ ...board, title }], nextCursor: null } }),
+    )
+
+    await page.goto(`/w/${workspaceId}`)
+
+    const trigger = page.getByRole('button', { name: `Actions for ${title}` })
+    await expect(trigger).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+
+    await trigger.click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Rename board' })
+    await expect(dialog.getByRole('textbox', { name: 'Board name' })).toHaveValue(title)
+  })
+}

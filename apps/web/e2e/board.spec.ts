@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { authResponseSchema } from '@fanera/contracts'
+import { authResponseSchema, boardSchema } from '@fanera/contracts'
 
 test.use({ locale: 'en-US', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
 
@@ -13,9 +13,23 @@ const session = authResponseSchema.parse({
   },
 })
 
+const boardMetadata = boardSchema.parse({
+  id: '00d771f2-4c28-4d24-8b05-299eb7ab6001',
+  workspaceId: '2841e293-0869-456f-a9f1-633f7b6218d4',
+  title: 'Demo board',
+  owner: session.user,
+  myRole: 'owner',
+  updatedAt: '2026-12-09T12:00:00Z',
+})
+
 async function openBoard(page: Page, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((value) => localStorage.setItem('fanera-theme', value), theme)
   await page.route('**/api/auth/refresh', (route) => route.fulfill({ json: session }))
+  await page.route('**/api/workspaces', (route) => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/boards/*', (route) => {
+    if (route.request().method() !== 'GET') throw new Error('Unexpected board request')
+    return route.fulfill({ json: boardMetadata })
+  })
   await page.goto('/b/00d771f2-4c28-4d24-8b05-299eb7ab6001')
   if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
   const canvas = page.locator('canvas')
@@ -131,10 +145,15 @@ test('стикер по клику сразу принимает ввод, со�
   page,
 }) => {
   const { canvas, x, y } = await openBoard(page)
+  const stickyTool = page.getByRole('button', { name: 'Sticky note', exact: true })
+  const selectTool = page.getByRole('button', { name: 'Select', exact: true })
   await chooseSticky(page)
+  await expect(stickyTool).toHaveAttribute('aria-pressed', 'true')
   await page.mouse.click(x + 580, y + 280)
   const editor = editorOn(page)
   await expect(editor).toBeFocused()
+  await expect(selectTool).toHaveAttribute('aria-pressed', 'true')
+  await expect(stickyTool).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(() => pixelAt(canvas, 870, 570)).toEqual([255, 225, 116, 255])
   expect(await pixelAt(canvas, 890, 570)).toEqual([0, 0, 0, 0])
 
@@ -213,6 +232,7 @@ for (const theme of ['light', 'dark'] as const) {
     await chooseSticky(page)
     await page.mouse.click(x + 480, y + 300)
     await editor.press('Enter')
+    await chooseSticky(page)
     await page.mouse.click(x + 650, y + 260)
     await editor.press('Enter')
     const backgrounds = panel.getByRole('group', { name: 'Background' })
@@ -240,6 +260,7 @@ for (const theme of ['light', 'dark'] as const) {
       )
     }
     await backgrounds.getByRole('button', { name: 'Blue' }).click()
+    await chooseSticky(page)
     await page.mouse.click(x + 600, y + 280)
     await editor.fill('Top')
     await editor.press('Enter')
@@ -388,7 +409,6 @@ test('после выхода второй пользователь не вид�
   const { x, y } = await openBoard(page)
   const id = new URL(page.url()).pathname.split('/').pop()!
   await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 204 }))
-  await page.route('**/api/workspaces', (route) => route.fulfill({ json: { items: [] } }))
   await page.route('**/api/auth/login', (route) =>
     route.fulfill({
       json: {
@@ -409,7 +429,8 @@ test('после выхода второй пользователь не вид�
   await page.getByLabel('Email').fill('other@example.com')
   await page.getByLabel('Password', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page).toHaveURL('/workspaces')
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('textbox', { name: 'Workspace name' })).toBeVisible()
   await navigateToBoard(page, id)
   await expect(note).toHaveCount(0)
 })

@@ -1,7 +1,7 @@
 import type { BoardSummary } from '@fanera/contracts'
 import { useTranslation } from 'react-i18next'
+import { BoardRow } from '@/entities/board'
 import { RenameBoardMenu } from '@/features/rename-board'
-import { BoardRow } from '@/shared/components/ui'
 
 interface BoardCatalogItemProps {
   board: BoardSummary
@@ -21,10 +21,10 @@ export function BoardCatalogItem({
   const { t } = useTranslation('ui')
 
   return (
-    <li className="bg-card flex items-center">
+    <li className="group/board-row bg-card relative flex items-center">
       <BoardRow
         variant="catalog"
-        className="min-w-0 flex-1"
+        className="min-w-0 pr-16 group-hover/board-row:bg-muted/40 sm:pr-18 w-full"
         title={board.title}
         meta={<time dateTime={board.updatedAt}>{updatedLabel}</time>}
         owner={
@@ -40,7 +40,13 @@ export function BoardCatalogItem({
         onOpen={onOpen}
       />
       {(board.myRole === 'owner' || board.myRole === 'editor') && (
-        <RenameBoardMenu key={userId} board={board} userId={userId} workspaceId={workspaceId} />
+        <RenameBoardMenu
+          key={userId}
+          board={board}
+          userId={userId}
+          workspaceId={workspaceId}
+          className="right-3 sm:right-6 absolute top-1/2 -translate-y-1/2"
+        />
       )}
     </li>
   )

@@ -18,10 +18,12 @@ export function RenameBoardMenu({
   board,
   userId,
   workspaceId,
+  className,
 }: {
   board: BoardSummary
   userId: string
   workspaceId: string
+  className?: string
 }) {
   const { t } = useTranslation(['ui', 'common'])
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -50,7 +52,7 @@ export function RenameBoardMenu({
               type="button"
               variant="ghost"
               size="icon-m"
-              className="mr-3 sm:mr-13"
+              className={className}
             />
           }
           aria-label={t('boards.actions', { title: board.title })}

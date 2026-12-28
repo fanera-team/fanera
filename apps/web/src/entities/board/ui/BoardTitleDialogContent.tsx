@@ -65,6 +65,7 @@ export function BoardTitleDialogContent({
                   <Input
                     {...field}
                     required
+                    autoFocus
                     readOnly={isPending}
                     onChange={(event) => {
                       field.onChange(event)

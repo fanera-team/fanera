@@ -90,7 +90,7 @@ function DropdownMenuItem({
       data-variant={variant}
       className={(state) =>
         cn(
-          "group/dropdown-menu-item min-h-11 gap-1.5 rounded-md px-3 font-medium text-foreground focus:bg-accent focus:font-semibold focus:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:font-semibold data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive-subtle data-[variant=destructive]:focus:text-destructive data-disabled:text-disabled-foreground [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center text-[13px] outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+          "group/dropdown-menu-item min-h-11 gap-1.5 rounded-md px-3 font-medium text-foreground focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:font-semibold data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive-subtle data-[variant=destructive]:focus:text-destructive data-disabled:text-disabled-foreground [&_svg:not([class*='size-'])]:size-4 relative flex cursor-pointer items-center text-[13px] outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
           typeof className === 'function' ? className(state) : className,
         )
       }
@@ -117,7 +117,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={(state) =>
         cn(
-          "min-h-11 gap-1.5 rounded-md px-3 font-medium focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-popup-open:bg-accent data-popup-open:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-4 flex cursor-default items-center text-[13px] outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+          "min-h-11 gap-1.5 rounded-md px-3 font-medium focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-popup-open:bg-accent data-popup-open:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-4 flex cursor-pointer items-center text-[13px] outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
           typeof className === 'function' ? className(state) : className,
         )
       }
@@ -167,7 +167,7 @@ function DropdownMenuCheckboxItem({
       data-inset={inset}
       className={(state) =>
         cn(
-          "min-h-11 gap-1.5 rounded-md pr-8 pl-3 font-medium focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:text-disabled-foreground [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center text-[13px] outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+          "min-h-11 gap-1.5 rounded-md pr-8 pl-3 font-medium focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:text-disabled-foreground [&_svg:not([class*='size-'])]:size-4 relative flex cursor-pointer items-center text-[13px] outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
           typeof className === 'function' ? className(state) : className,
         )
       }
@@ -205,7 +205,7 @@ function DropdownMenuRadioItem({
       data-inset={inset}
       className={(state) =>
         cn(
-          "min-h-11 gap-1.5 rounded-md pr-8 pl-3 font-medium focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:text-disabled-foreground [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center text-[13px] outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
+          "min-h-11 gap-1.5 rounded-md pr-8 pl-3 font-medium focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:text-disabled-foreground [&_svg:not([class*='size-'])]:size-4 relative flex cursor-pointer items-center text-[13px] outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
           typeof className === 'function' ? className(state) : className,
         )
       }

@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { authResponseSchema, boardListSchema, workspaceListSchema } from '@fanera/contracts'
+import {
+  authResponseSchema,
+  boardListSchema,
+  boardSchema,
+  workspaceListSchema,
+} from '@fanera/contracts'
 
 test.use({ locale: 'en-US', colorScheme: 'light' })
 
@@ -34,6 +39,11 @@ const mockBoardList = boardListSchema.parse({
   nextCursor: null,
 })
 
+const mockBoard = boardSchema.parse({
+  ...mockBoardList.items[0],
+  workspaceId,
+})
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/refresh', async (route) => {
     await route.fulfill({
@@ -54,21 +64,35 @@ test.beforeEach(async ({ page }) => {
     expect(headers.authorization).toBe(`Bearer ${mockAuthResponse.accessToken}`)
     await route.fulfill({ json: mockBoardList })
   })
+  await page.route(`**/api/boards/${boardId}`, async (route) => {
+    expect(route.request().method()).toBe('GET')
+    const headers = await route.request().allHeaders()
+    expect(headers.authorization).toBe(`Bearer ${mockAuthResponse.accessToken}`)
+    await route.fulfill({ json: mockBoard })
+  })
 })
 
-test('после входа с корня открывается каталог воркспейсов с закреплённым Sidebar', async ({
+test('после входа с корня открываются доски первого пространства с закреплённым Sidebar', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
 
   const sidebar = page.getByRole('complementary', { name: 'Navigation' })
-  await expect(page).toHaveURL('/workspaces')
+  await expect(page).toHaveURL(`/w/${workspaceId}`)
   await expect(sidebar).toBeVisible()
   await expect(page.getByRole('banner')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
+  await expect(sidebar.getByRole('button', { name: 'Fanera Team' })).toBeVisible()
+  await expect(sidebar.getByRole('link', { name: 'All boards' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(sidebar.getByRole('button', { name: 'Home', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'User menu' }).click()
-  await expect(page.getByText(mockAuthResponse.user.name)).toBeVisible()
+  await expect(
+    page.getByRole('menu').getByText(mockAuthResponse.user.name, { exact: true }),
+  ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(sidebar.getByRole('button', { name: 'Unpin sidebar' })).toBeVisible()
 
@@ -83,9 +107,82 @@ test('после входа с корня открывается каталог 
   await expect(sidebar).toBeVisible()
 })
 
+test('выпадающий список пространств переключает пространство, создаёт новое и переходит в него', async ({
+  page,
+}) => {
+  const designId = '7cd3db92-6f7a-4812-9ef7-238697410e56'
+  const createdId = '5a9a6f5e-3a6a-4d5d-9d3e-0d6f2c3c4b5a'
+  const design = {
+    id: designId,
+    name: 'Design',
+    myRole: 'viewer',
+    createdAt: '2026-12-10T12:00:00Z',
+  }
+  const createdWorkspace = {
+    id: createdId,
+    name: 'New space',
+    myRole: 'owner',
+    createdAt: '2026-12-11T12:00:00Z',
+  }
+  let created = false
+  await page.route('**/api/workspaces', async (route) => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ name: createdWorkspace.name })
+      created = true
+      await route.fulfill({ status: 201, json: createdWorkspace })
+      return
+    }
+    await route.fulfill({
+      json: workspaceListSchema.parse({
+        items: [...(created ? [createdWorkspace] : []), ...mockWorkspaceList.items, design],
+      }),
+    })
+  })
+  await page.route(`**/api/workspaces/${designId}/boards`, (route) =>
+    route.fulfill({ json: boardListSchema.parse({ items: [], nextCursor: null }) }),
+  )
+  await page.route(`**/api/workspaces/${createdId}/boards`, (route) =>
+    route.fulfill({ json: boardListSchema.parse({ items: [], nextCursor: null }) }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+
+  const sidebar = page.getByRole('complementary', { name: 'Navigation' })
+  await expect(page).toHaveURL(`/w/${workspaceId}`)
+  await sidebar.getByRole('button', { name: 'Fanera Team' }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: 'Fanera Team' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+  await menu.getByRole('menuitem', { name: 'Design' }).click()
+
+  await expect(page).toHaveURL(`/w/${designId}`)
+  const trigger = sidebar.getByRole('button', { name: 'Design' })
+  await expect(trigger).toBeVisible()
+  await trigger.click()
+  await page.getByRole('menuitem', { name: 'Create space' }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Create space' })
+  await expect(dialog).toBeVisible()
+  const name = dialog.getByRole('textbox', { name: 'Workspace name' })
+  await expect(name).toBeFocused()
+  await name.fill(createdWorkspace.name)
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(`/w/${createdId}`)
+  await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
+  await expect(sidebar.getByRole('button', { name: createdWorkspace.name })).toBeVisible()
+  await expect(sidebar.getByRole('link', { name: 'All boards' })).toHaveAttribute(
+    'href',
+    `/w/${createdId}`,
+  )
+})
+
 test('на узком экране Sidebar открывается и закрывается поверх страницы', async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 900 })
-  await page.goto('/workspaces')
+  await page.goto('/')
 
   const sidebar = page.getByRole('complementary', { name: 'Navigation' })
   await expect(sidebar).toBeHidden()
@@ -95,28 +192,34 @@ test('на узком экране Sidebar открывается и закры�
   await expect(sidebar).toBeHidden()
 })
 
-test('список воркспейсов доступен в обеих темах и открывает доски выбранного пространства', async ({
+test('навигация сайдбара доступна в обеих темах и открывает доски пространства', async ({
   page,
 }) => {
-  await page.goto('/workspaces')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/w/${workspaceId}`)
 
-  const row = page.getByRole('button', { name: /Fanera Team/ })
+  const sidebar = page.getByRole('complementary', { name: 'Navigation' })
   const lightTheme = page.getByRole('button', { name: 'Light theme' })
   const darkTheme = page.getByRole('button', { name: 'Dark theme' })
+  const allBoards = sidebar.getByRole('link', { name: 'All boards' })
 
   await expect(lightTheme).toHaveAttribute('aria-pressed', 'true')
-  await expect(row).toBeVisible()
+  await expect(allBoards).toBeVisible()
+  await expect(allBoards).toHaveAttribute('aria-current', 'page')
   await darkTheme.click()
   await expect(darkTheme).toHaveAttribute('aria-pressed', 'true')
-  await expect(row).toBeVisible()
+  await expect(allBoards).toBeVisible()
 
-  await row.click()
+  await page.getByRole('button', { name: /^Release plan/ }).click()
+  await expect(page).toHaveURL(`/b/${boardId}`)
+  await expect(sidebar.getByRole('button', { name: 'Fanera Team' })).toBeVisible()
+  await expect(allBoards).toBeVisible()
+  await allBoards.click()
   await expect(page).toHaveURL(`/w/${workspaceId}`)
   await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Release plan/ })).toBeVisible()
 })
 
-test('каталог досок открывается по прямой ссылке и сохраняет состояние Sidebar при переходе домой', async ({
+test('каталог досок открывается по прямой ссылке и сохраняет состояние Sidebar', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -127,10 +230,10 @@ test('каталог досок открывается по прямой ссы�
   await expect(page.getByRole('banner')).toBeVisible()
   await expect(sidebar).toBeVisible()
   await sidebar.getByRole('button', { name: 'Unpin sidebar' }).click()
-  await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
+  await sidebar.getByRole('link', { name: 'All boards' }).click()
 
-  await expect(page).toHaveURL('/workspaces')
-  await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
+  await expect(page).toHaveURL(`/w/${workspaceId}`)
+  await expect(page.getByRole('heading', { name: 'Boards', exact: true })).toBeVisible()
   await expect(sidebar.getByRole('button', { name: 'Pin sidebar', exact: true })).toBeVisible()
 })
 
@@ -184,8 +287,10 @@ test('доска использует общую навигацию и зани�
 
   await page.goBack()
   await expect(page).toHaveURL(`/w/${workspaceId}`)
-  await sidebar.getByRole('button', { name: 'Home', exact: true }).click()
-  await expect(page).toHaveURL('/workspaces')
+  await expect(sidebar.getByRole('link', { name: 'All boards' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
   await expect(sidebar.getByRole('button', { name: 'Pin sidebar', exact: true })).toBeVisible()
 })
 

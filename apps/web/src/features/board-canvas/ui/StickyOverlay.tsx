@@ -88,7 +88,7 @@ export const StickyOverlay = memo(function StickyOverlay({
       <button
         type="button"
         tabIndex={editor ? -1 : 0}
-        className="focus-visible:outline-ring inset-0 rounded-lg absolute focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="focus-visible:outline-ring inset-0 rounded-lg absolute cursor-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2"
         aria-label={text ? t('board.sticky.editNamed', { text }) : t('board.sticky.editText')}
         onClick={(event) => onEdit(sticky, event.currentTarget)}
       />
