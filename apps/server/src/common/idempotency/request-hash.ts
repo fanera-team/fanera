@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isRecord } from '../is-record.js';
 
 /**
  * Отпечаток запроса для Idempotency-Key: method, path и body.
@@ -33,8 +34,4 @@ function canonicalize(value: unknown): unknown {
   }
 
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

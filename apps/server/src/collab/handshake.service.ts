@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { PermissionService } from '../access/permission.service.js';
 import { AccessTokenService } from '../auth/tokens/access-token.service.js';
 import type { Env } from '../config/env.schema.js';
+import { UsersService } from '../users/users.service.js';
 
 /**
  * Данные handshake, которые нужны для проверки. Структурный тип, а не
@@ -23,6 +24,8 @@ export type CollabConnectResult = {
   userId: string;
   boardId: string;
   role: Role;
+  name: string;
+  avatarUrl: string | null;
 };
 
 /** Ожидаемый отказ подключения: код уходит клиенту в `connect_error.data`. */
@@ -39,11 +42,12 @@ export class CollabConnectError extends Error {
  * из socket.data (deep-dive §6). Пересчёт при смене прав — #92.
  */
 @Injectable()
-export class CollabHandshakeService {
+export class HandshakeService {
   constructor(
     private readonly config: ConfigService<Env, true>,
     private readonly tokens: AccessTokenService,
     private readonly permissions: PermissionService,
+    private readonly users: UsersService,
   ) {}
 
   async authenticate(handshake: CollabHandshake): Promise<CollabConnectResult> {
@@ -68,6 +72,15 @@ export class CollabHandshakeService {
     const role = await this.permissions.getRole(userId, boardId.data);
     if (role === null) throw new CollabConnectError('NOT_FOUND');
 
-    return { userId, boardId: boardId.data, role };
+    const user = await this.users.findById(userId);
+    if (user === null) throw new CollabConnectError('NOT_FOUND');
+
+    return {
+      userId,
+      boardId: boardId.data,
+      role,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+    };
   }
 }

@@ -3,7 +3,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { UsersRepository } from '../users.repository.js';
 import { UsersService } from '../users.service.js';
-import { userFixture as user } from '../../__tests__/fixtures/user.fixture.js';
+import { userFixture as user } from '../../../test/fixtures/user.fixture.js';
 
 describe('UsersService', () => {
   const repository = {

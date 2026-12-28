@@ -5,35 +5,53 @@ import { randomUUID } from 'node:crypto';
 import { PermissionService } from '../../access/permission.service.js';
 import { AccessTokenService } from '../../auth/tokens/access-token.service.js';
 import type { Env } from '../../config/env.schema.js';
+import { UsersService } from '../../users/users.service.js';
 import {
   type CollabHandshake,
   CollabConnectError,
-  CollabHandshakeService,
-} from '../collab-handshake.service.js';
+  HandshakeService,
+} from '../handshake.service.js';
 
 const WEB_ORIGIN = 'http://localhost:5173';
 
-describe('CollabHandshakeService', () => {
+describe('HandshakeService', () => {
   const config = { get: vi.fn(() => WEB_ORIGIN) };
   const tokens = { verify: vi.fn<(token: string) => Promise<string | null>>() };
   const permissions = {
     getRole: vi.fn<(userId: string, boardId: string) => Promise<Role | null>>(),
   };
-  let handshake: CollabHandshakeService;
+  const users = {
+    findById: vi.fn<
+      (userId: string) => Promise<{
+        id: string;
+        email: string;
+        name: string;
+        avatarUrl: string | null;
+      } | null>
+    >(),
+  };
+  let handshake: HandshakeService;
 
   beforeEach(async () => {
     vi.resetAllMocks();
     config.get.mockReturnValue(WEB_ORIGIN);
+    users.findById.mockResolvedValue({
+      id: 'user',
+      email: 'user@example.com',
+      name: 'Иван',
+      avatarUrl: null,
+    });
 
     const moduleRef = await Test.createTestingModule({
       providers: [
-        CollabHandshakeService,
+        HandshakeService,
         { provide: ConfigService<Env, true>, useValue: config },
         { provide: AccessTokenService, useValue: tokens },
         { provide: PermissionService, useValue: permissions },
+        { provide: UsersService, useValue: users },
       ],
     }).compile();
-    handshake = moduleRef.get(CollabHandshakeService);
+    handshake = moduleRef.get(HandshakeService);
   });
 
   function request(overrides: Partial<CollabHandshake> = {}): CollabHandshake {
@@ -62,9 +80,16 @@ describe('CollabHandshakeService', () => {
 
     await expect(
       handshake.authenticate(request({ query: { boardId } })),
-    ).resolves.toEqual({ userId, boardId, role: 'editor' });
+    ).resolves.toEqual({
+      userId,
+      boardId,
+      role: 'editor',
+      name: 'Иван',
+      avatarUrl: null,
+    });
     expect(tokens.verify).toHaveBeenCalledWith('token');
     expect(permissions.getRole).toHaveBeenCalledWith(userId, boardId);
+    expect(users.findById).toHaveBeenCalledWith(userId);
   });
 
   it('приводит boardId к каноническому виду, чтобы комната и Y.Doc были общими', async () => {
@@ -77,7 +102,13 @@ describe('CollabHandshakeService', () => {
       handshake.authenticate(
         request({ query: { boardId: boardId.toUpperCase() } }),
       ),
-    ).resolves.toEqual({ userId, boardId, role: 'editor' });
+    ).resolves.toEqual({
+      userId,
+      boardId,
+      role: 'editor',
+      name: 'Иван',
+      avatarUrl: null,
+    });
     expect(permissions.getRole).toHaveBeenCalledWith(userId, boardId);
   });
 
