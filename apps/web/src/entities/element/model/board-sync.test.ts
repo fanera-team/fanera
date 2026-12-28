@@ -161,6 +161,70 @@ describe('outgoing doc updates', () => {
     ).toHaveLength(2)
     provider.destroy()
   })
+
+  it('re-sends an unacknowledged update and offline edits after reconnect', () => {
+    type BoardElement = { id: string }
+
+    const doc = new Y.Doc()
+    const server = new Y.Doc()
+    let acknowledgeDocUpdates = false
+
+    socketMock.emit.mockImplementation((event: unknown, payload: unknown, ack: unknown) => {
+      if (event === COLLAB_EVENTS.syncStep1 && typeof ack === 'function') {
+        const { stateVector } = payload as { stateVector: Uint8Array }
+        ;(ack as (response: unknown) => void)({
+          update: Y.encodeStateAsUpdate(server, stateVector),
+          stateVector: Y.encodeStateVector(server),
+          n: 0,
+        })
+        return
+      }
+
+      if (event === COLLAB_EVENTS.docUpdate && typeof ack === 'function') {
+        if (!acknowledgeDocUpdates) return
+
+        const { update } = payload as { update: Uint8Array }
+        Y.applyUpdate(server, update)
+        ;(ack as (response: unknown) => void)({ ok: true, n: 1 })
+      }
+    })
+
+    const provider = createBoardCollabProvider('board-id', doc)
+    const elements = doc.getMap<BoardElement>('elements')
+    const docUpdateEmits = () =>
+      socketMock.emit.mock.calls.filter(([event]) => event === COLLAB_EVENTS.docUpdate)
+
+    doc.transact(() => elements.set('in-flight', { id: 'in-flight' }), 'local')
+    vi.advanceTimersByTime(50)
+
+    expect(docUpdateEmits()).toHaveLength(1)
+
+    // Соединение рвётся до ack: пакет ещё не подтверждён сервером.
+    socketMock.connected = false
+    fire('disconnect')
+
+    doc.transact(() => elements.set('offline', { id: 'offline' }), 'local')
+    vi.advanceTimersByTime(100)
+    expect(docUpdateEmits()).toHaveLength(1)
+
+    // Пока клиент был офлайн, на сервере тоже появилась правка.
+    server.getMap<BoardElement>('elements').set('from-server', { id: 'from-server' })
+
+    socketMock.connected = true
+    acknowledgeDocUpdates = true
+    fire('connect')
+    vi.advanceTimersByTime(50)
+
+    const expected = {
+      'from-server': { id: 'from-server' },
+      'in-flight': { id: 'in-flight' },
+      offline: { id: 'offline' },
+    }
+
+    expect(elements.toJSON()).toEqual(expected)
+    expect(server.getMap<BoardElement>('elements').toJSON()).toEqual(expected)
+    provider.destroy()
+  })
 })
 
 describe('authentication', () => {
