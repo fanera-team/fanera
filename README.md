@@ -72,11 +72,11 @@ pnpm --filter server db:seed
 pnpm dev
 ```
 
-`pnpm dev` запускает оба приложения параллельно. Если так удобнее, открой два терминала:
+`pnpm dev` запускает фронт, API и collab-шлюз параллельно. Если так удобнее, открой два терминала:
 
 ```bash
 pnpm dev:web       # только фронт
-pnpm dev:server    # только API
+pnpm dev:server    # API + collab-шлюз
 ```
 
 #### 6. Открой приложение
@@ -93,6 +93,7 @@ pnpm dev:server    # только API
 | ------- | ------------------------------ | ------------------------------------------------------------ |
 | Фронт   | http://localhost:5173          | открывается страница приложения                              |
 | API     | http://localhost:3001/health   | `200`, `"status": "ok"`, `"postgres": "up"`, `"redis": "up"` |
+| Collab  | http://localhost:3002/health   | `200`, `"status": "ok"`, `"postgres": "up"`, `"redis": "up"` |
 | Swagger | http://localhost:3001/api/docs | список эндпоинтов                                            |
 | S3      | команда ниже                   | в списке есть бакет `fanera`                                 |
 

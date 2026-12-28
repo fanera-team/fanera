@@ -399,6 +399,35 @@ describe('Boards (e2e)', () => {
     });
   });
 
+  describe('получение', () => {
+    it('участник видит свою итоговую роль в myRole', async () => {
+      const owner = await createUser('Owner');
+      const member = await createUser('Member');
+      const workspace = await createWorkspace(owner.id, [
+        { userId: member.id, role: 'viewer' },
+      ]);
+      const board = await createBoard(workspace.id, owner.id, 'Общая');
+      await prisma.boardMember.create({
+        data: { boardId: board.id, userId: member.id, role: 'editor' },
+      });
+
+      const response = await getBoard(member.authorization, board.id).expect(
+        200,
+      );
+
+      expect(boardSchema.safeParse(response.body).success).toBe(true);
+      expect(response.body).toMatchObject({
+        id: board.id,
+        workspaceId: workspace.id,
+        title: 'Общая',
+        myRole: 'editor',
+      });
+      await expect(permissions.getRole(member.id, board.id)).resolves.toBe(
+        'editor',
+      );
+    });
+  });
+
   describe('переименование', () => {
     it('editor и owner переименовывают доску', async () => {
       const owner = await createUser('Owner');

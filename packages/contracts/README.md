@@ -1,6 +1,6 @@
 # @fanera/contracts
 
-Общие Zod-схемы и типы REST-контрактов для фронтенда и бэкенда. Источник контракта —
+Общие Zod-схемы и типы REST- и WebSocket-контрактов для фронтенда и бэкенда. Источник контракта —
 сами схемы: типы выводятся через `z.infer`, поэтому меняем контракт только в схеме.
 
 Единственный публичный API — [src/index.ts](src/index.ts). Приложения импортируют
@@ -32,6 +32,8 @@
 - `pnpm --filter @fanera/contracts build` — пересобрать.
 - `pnpm --filter @fanera/contracts dev` — наблюдать за изменениями.
 - `pnpm --filter @fanera/contracts typecheck` — проверить типы.
+
+Схемы и карты событий socket.io — в [`src/socket-events.ts`](src/socket-events.ts); протокол описан в [websocket.md](../../docs/system-design/api/websocket.md).
 
 Корневые `pnpm dev`, `pnpm dev:web` и `pnpm dev:server` включают наблюдение за
 контрактами. После пересборки `dist` сервер нужно перезапустить: `nest start --watch`
