@@ -12,11 +12,13 @@ describe('Header', () => {
     const { rerender } = render(
       <Header sidebarOpen={false} onOpenSidebar={onOpenSidebar} user={user} />,
     )
+    expect(screen.getByRole('img', { name: 'Fanera' })).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
     expect(onOpenSidebar).toHaveBeenCalledOnce()
 
     rerender(<Header sidebarOpen onOpenSidebar={onOpenSidebar} user={user} />)
     expect(screen.queryByRole('button', { name: 'Open sidebar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Fanera' })).not.toBeInTheDocument()
   })
 
   it('показывает аккаунт и выполняет доступное действие меню', async () => {

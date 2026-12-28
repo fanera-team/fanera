@@ -1,7 +1,7 @@
 import { cva } from 'class-variance-authority'
 import type { ReactNode } from 'react'
+import { Icon } from '@/shared/components/ui'
 import { cn, hasRenderableContent } from '@/shared/lib/utils'
-import { Icon } from '../icon/icon'
 
 const boardRowVariants = cva(
   'bg-card flex w-full items-center text-left transition-colors hover:bg-muted/40 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none motion-reduce:transition-none',
@@ -92,7 +92,12 @@ export function BoardRow({
       </span>
 
       {hasRenderableContent(owner) && (
-        <span className="min-w-0 max-w-42.5 text-body sm:w-[18%] xl:mr-[18%] w-1/4 overflow-hidden">
+        <span
+          className={cn(
+            'min-w-0 max-w-42.5 text-body sm:w-[18%] w-1/4 overflow-hidden',
+            !isCatalog && 'xl:mr-[18%]',
+          )}
+        >
           {owner}
         </span>
       )}
@@ -102,12 +107,14 @@ export function BoardRow({
         </span>
       ) : null}
 
-      <Icon
-        name="arrow-right"
-        size="m"
-        strokeWidth={1.8}
-        className={cn('text-primary shrink-0', !isCatalog && 'ml-5')}
-      />
+      {!isCatalog && (
+        <Icon
+          name="arrow-right"
+          size="m"
+          strokeWidth={1.8}
+          className="text-primary ml-5 shrink-0"
+        />
+      )}
     </button>
   )
 }

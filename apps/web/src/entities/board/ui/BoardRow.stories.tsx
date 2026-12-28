@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useTranslation } from 'react-i18next'
-import { BoardRow } from './board-row'
+import { BoardRow } from './BoardRow'
 
 type BoardRowStoryArgs = {
   titleKey: string
@@ -24,7 +24,7 @@ function BoardRowStory({ titleKey, metaKey, peopleKey }: BoardRowStoryArgs) {
 }
 
 const meta = {
-  title: 'Shared/UI/BoardRow',
+  title: 'Entities/Board/BoardRow',
   component: BoardRow,
 } satisfies Meta<typeof BoardRow>
 

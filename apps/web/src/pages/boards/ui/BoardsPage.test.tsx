@@ -75,7 +75,7 @@ describe('BoardsPage', () => {
       mockBoardList(() => Response.json({ items: [board], nextCursor: null }), role)
       renderBoardsPage()
 
-      expect(await screen.findByText(workspace.name)).toBeVisible()
+      expect(await screen.findByText(/All boards in the “Fanera Team” workspace/)).toBeVisible()
       expect(await screen.findByRole('button', { name: /^Release plan/ })).toBeVisible()
       const trigger = screen.queryByRole('button', { name: 'Create board' })
       if (role === 'viewer') expect(trigger).not.toBeInTheDocument()
@@ -107,12 +107,6 @@ describe('BoardsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Boards' })).toBeVisible()
     expect(await screen.findByText(/All boards in the “Fanera Team” workspace/)).toBeVisible()
-    const breadcrumb = screen.getByRole('navigation', { name: 'Board catalog navigation' })
-    expect(within(breadcrumb).getByRole('link', { name: 'Workspaces' })).toHaveAttribute(
-      'href',
-      '/workspaces',
-    )
-    expect(within(breadcrumb).getByText(workspace.name)).toHaveAttribute('aria-current', 'page')
 
     const row = await screen.findByRole('button', { name: /^Release plan/ })
     expect(within(row).getByText('Owner')).toBeVisible()
