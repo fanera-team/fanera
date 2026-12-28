@@ -15,6 +15,7 @@ import {
   ConnectedSocket,
   MessageBody,
   type OnGatewayConnection,
+  type OnGatewayDisconnect,
   type OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
@@ -57,8 +58,8 @@ const boardUserRoom = (boardId: string, userId: string) =>
   `board:${boardId}:user:${userId}`;
 
 /**
- * WebSocket-шлюз collab (T2-06): проверка на handshake, комнаты доски
- * и приём правок Yjs. Права на запись объявляются через `@RequireRole`,
+ * WebSocket-шлюз collab (T2-06): проверка на handshake, загрузка документа,
+ * комнаты доски и приём правок Yjs. Права на запись объявляются через `@RequireRole`,
  * а проверяет их `WsBoardRoleInterceptor` и отвечает отказом в ack.
  */
 @WebSocketGateway({
@@ -66,7 +67,9 @@ const boardUserRoom = (boardId: string, userId: string) =>
   path: COLLAB_SOCKET_PATH,
   transports: ['websocket'],
 })
-export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
+export class CollabGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer()
   private readonly server!: CollabNamespace;
 
@@ -79,12 +82,8 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
 
   afterInit(server: CollabNamespace): void {
     server.use((socket, next) => {
-      this.handshake
-        .authenticate(socket.handshake)
-        .then((result) => {
-          socket.data = result;
-          next();
-        })
+      this.admit(socket)
+        .then(() => next())
         .catch((error: unknown) => {
           if (!(error instanceof CollabConnectError)) {
             this.logger.error(
@@ -110,6 +109,10 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
       // точечное действие на одной доске
       boardUserRoom(boardId, userId),
     ]);
+  }
+
+  handleDisconnect(socket: CollabSocket): void {
+    this.documents.close(socket.data.boardId, socket.id);
   }
 
   @SubscribeMessage(COLLAB_EVENTS.syncStep1)
@@ -160,6 +163,18 @@ export class CollabGateway implements OnGatewayInit, OnGatewayConnection {
       );
       return this.invalidUpdateAck(boardId);
     }
+  }
+
+  /** Проверяем права и грузим документ до connect, чтобы событиям было с чем работать. */
+  private async admit(socket: CollabSocket): Promise<void> {
+    socket.data = await this.handshake.authenticate(socket.handshake);
+    const { boardId } = socket.data;
+
+    if (socket.conn.readyState === 'closed') return;
+    // Если клиент уйдёт во время загрузки, handleDisconnect не сработает
+    socket.conn.once('close', () => this.documents.close(boardId, socket.id));
+
+    await this.documents.open(boardId, socket.id);
   }
 
   /** Отказ на `doc:update` всегда несёт актуальный номер «всё, что в памяти». */

@@ -26,7 +26,7 @@
 | Канал | Кто публикует → кто слушает | Что |
 |---|---|---|
 | `socket.io#/collab#...` | `@socket.io/redis-adapter` (служебные) | доставка `io.to(room).emit()` сокетам на других инстансах. Публикуется **каждая** рассылка, даже если все адресаты локальные. Сейчас — обычный адаптер (Р-44). При росте — шардированный (Redis 7 sharded pub/sub): в режиме `dynamic` у комнаты свой канал, и процесс подписан только на комнаты, где у него есть сокеты |
-| `collab:doc:{boardId}` | collab-инстанс → другие collab-инстансы, у которых открыт этот `Y.Doc` | правки доски для **серверных** копий документа (adapter доставляет только клиентам). Плюс досинхронизация после разрыва Redis: `{type: 'sync', from, stateVector}` → ответ с диффом для `from` (Р-35) |
+| `collab:doc:{boardId}` | collab-инстанс → другие collab-инстансы, у которых открыт этот `Y.Doc` | правки доски для **серверных** копий документа (adapter доставляет только клиентам): JSON `{type: 'update', from, update}`, где `from` — `instanceId` отправителя, `update` — байты Yjs в base64. Подписка есть с #70, публикация — #90. Плюс досинхронизация после разрыва Redis: `{type: 'sync', from, stateVector}` → ответ с диффом для `from` (Р-35) |
 | `perm:changed` | api → все collab | `{boardId, userId?}` — пересчитать роли или отключить сокеты |
 | `user:events` | api / worker → collab | `{userId, event, payload}` — `ai:done`, `notification:new`, `comments:changed` и т. п. → в комнату `user:{id}` или `board:{id}` |
 
