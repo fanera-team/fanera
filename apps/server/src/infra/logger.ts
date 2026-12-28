@@ -1,4 +1,36 @@
-import { ConsoleLogger } from '@nestjs/common';
+import { ConsoleLogger, type LogLevel } from '@nestjs/common';
+import { currentRequestId } from './request-context.js';
+
+/**
+ * ConsoleLogger, который сам добавляет requestId текущего HTTP-запроса
+ * в каждую запись. Вызывающему коду ничего передавать не нужно:
+ * id берётся из requestContext (его заполняет requestIdMiddleware).
+ * Вне запроса запись остаётся как есть.
+ */
+export class RequestAwareLogger extends ConsoleLogger {
+  protected override printMessages(
+    messages: unknown[],
+    context?: string,
+    logLevel?: LogLevel,
+    writeStreamType?: 'stdout' | 'stderr',
+    errorStack?: unknown,
+    params?: Record<string, unknown>,
+  ): void {
+    const requestId = currentRequestId();
+    // Явно переданный requestId важнее контекстного.
+    const withRequestId =
+      requestId === undefined ? params : { requestId, ...params };
+
+    super.printMessages(
+      messages,
+      context,
+      logLevel,
+      writeStreamType,
+      errorStack,
+      withRequestId,
+    );
+  }
+}
 
 /**
  * В проде (NODE_ENV=production) — JSON для promtail → Loki, иначе —
@@ -22,11 +54,11 @@ export function createLogger(): ConsoleLogger {
   ];
 
   return process.env.NODE_ENV === 'production'
-    ? new ConsoleLogger({
+    ? new RequestAwareLogger({
         json: true,
         structuredParams: true,
         flattenParams: true,
         redact,
       })
-    : new ConsoleLogger({ redact });
+    : new RequestAwareLogger({ redact });
 }
