@@ -46,12 +46,24 @@ export function getBoardElements(document: BoardDocument): BoardElement[] {
   return Array.from(document.elements.values(), readElement)
 }
 
+/** Создаёт Y.Map из плоского объекта и пропускает незаданные поля. */
+function createYMap(value: Record<string, unknown>) {
+  const map = new Y.Map<unknown>()
+  for (const [key, field] of Object.entries(value)) {
+    if (field === undefined) continue
+    map.set(key, field)
+  }
+  return map
+}
+
 /** Записывает поля модели элемента в Y.Map; текстовые поля сохраняются как Y.Text. */
 function writeElementFields(target: Y.Map<unknown>, element: BoardElement) {
   for (const [key, value] of Object.entries(element)) {
     if (value === undefined) continue
     if (key === 'text' && typeof value === 'string') {
       target.set(key, new Y.Text(value))
+    } else if (key === 'style' && typeof value === 'object' && value !== null) {
+      target.set(key, createYMap(value as Record<string, unknown>))
     } else {
       target.set(key, value)
     }
@@ -139,8 +151,22 @@ export function updateBoardElement(document: BoardDocument, id: string, patch: S
       }
       if (key === 'style') {
         const current = element.get('style')
-        const currentStyle = typeof current === 'object' && current !== null ? current : {}
-        element.set('style', { ...currentStyle, ...(value as Record<string, unknown>) })
+        let style: Y.Map<unknown>
+        if (current instanceof Y.Map) {
+          style = current as Y.Map<unknown>
+        } else {
+          style = createYMap(
+            typeof current === 'object' && current !== null
+              ? (current as Record<string, unknown>)
+              : {},
+          )
+          element.set('style', style)
+        }
+
+        for (const [styleKey, styleValue] of Object.entries(value as Record<string, unknown>)) {
+          if (styleValue === undefined) continue
+          style.set(styleKey, styleValue)
+        }
         continue
       }
       element.set(key, value)

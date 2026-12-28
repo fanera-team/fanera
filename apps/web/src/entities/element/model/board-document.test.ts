@@ -65,6 +65,7 @@ describe('board document', () => {
     const element = elementOf(document, STICKY_A)
     const text = element.get('text')
     expect(element).toBeInstanceOf(Y.Map)
+    expect(element.get('style')).toBeInstanceOf(Y.Map)
     expect(text).toBeInstanceOf(Y.Text)
     expect((text as Y.Text).toString()).toBe(`text-${STICKY_A}`)
     expect(element.toJSON()).toEqual(sticky(STICKY_A, '1'))
@@ -74,7 +75,9 @@ describe('board document', () => {
     const document = createBoardDocument('board-id')
     addBoardElement(document, sticky(STICKY_A, '1'))
     const element = elementOf(document, STICKY_A)
+    const style = element.get('style')
     const text = element.get('text')
+    expect(style).toBeInstanceOf(Y.Map)
     expect(text).toBeInstanceOf(Y.Text)
 
     updateBoardElement(document, STICKY_A, {
@@ -85,7 +88,11 @@ describe('board document', () => {
 
     expect(element.get('x')).toBe(42)
     expect(element.get('w')).toBe(120)
-    expect(element.get('style')).toEqual({ fill: '#ffffff', color: '#000000' })
+    expect(element.get('style')).toBe(style)
+    expect((style as Y.Map<unknown>).toJSON()).toEqual({
+      fill: '#ffffff',
+      color: '#000000',
+    })
     expect(element.get('text')).toBe(text)
     expect((text as Y.Text).toString()).toBe('updated')
     expect(element.get('updatedAt')).toBeGreaterThan(BASE_UPDATED_AT)
@@ -135,6 +142,27 @@ describe('board document', () => {
     }
   })
 
+  it('merges concurrent changes to different style fields of the same element', () => {
+    const first = createBoardDocument('board-id')
+    const second = createBoardDocument('board-id')
+    addBoardElement(first, sticky(STICKY_A, '1'))
+    Y.applyUpdate(second.doc, Y.encodeStateAsUpdate(first.doc))
+
+    updateBoardElement(first, STICKY_A, { style: { fill: '#000000' } })
+    updateBoardElement(second, STICKY_A, { style: { fontSize: 24 } })
+
+    const updateFromFirst = Y.encodeStateAsUpdate(first.doc)
+    const updateFromSecond = Y.encodeStateAsUpdate(second.doc)
+    Y.applyUpdate(second.doc, updateFromFirst)
+    Y.applyUpdate(first.doc, updateFromSecond)
+
+    for (const document of [first, second]) {
+      const element = readSticky(document, STICKY_A)
+      expect(element.style.fill).toBe('#000000')
+      expect(element.style.fontSize).toBe(24)
+    }
+  })
+
   it('moves a sticky by changing z while keeping its other fields', () => {
     const document = createBoardDocument('board-id')
     addBoardElement(document, sticky(STICKY_A, '1'))
@@ -149,7 +177,7 @@ describe('board document', () => {
 
     expect(sorted.map((element) => element.id)).toEqual([STICKY_A, STICKY_C, STICKY_B])
     expect(elementOf(document, STICKY_B).get('text')).toBeInstanceOf(Y.Text)
-    expect(elementOf(document, STICKY_B).get('style')).toEqual({ fill: '#ffffff' })
+    expect(readSticky(document, STICKY_B).style).toEqual({ fill: '#ffffff' })
   })
 
   it('deletes an element from the elements map', () => {
