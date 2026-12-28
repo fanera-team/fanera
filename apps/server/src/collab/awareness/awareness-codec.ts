@@ -30,6 +30,10 @@ export function decodeAwarenessUpdate(
       const state: unknown = JSON.parse(decoding.readVarString(decoder));
 
       if (!isAwarenessState(state)) return null;
+      // Состояние позже сериализуется в encodeAwarenessEntries: глубоко
+      // вложенный JSON может упасть там в JSON.stringify, поэтому проверяем
+      // сериализуемость здесь, внутри try, до сохранения.
+      if (JSON.stringify(state) === undefined) return null;
 
       entries.push({ clientID, clock, state });
     }

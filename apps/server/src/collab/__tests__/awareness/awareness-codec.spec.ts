@@ -45,4 +45,20 @@ describe('awareness-codec', () => {
       expect(decodeAwarenessUpdate(encodeRawState(invalid))).toBeNull();
     }
   });
+
+  it('отклоняет состояние, которое не сериализуется в строку', () => {
+    // Глубина 8150 даёт JSON ~16 307 байт: меньше лимита awareness 16 КБ,
+    // но JSON.stringify на таком вложении падает с RangeError.
+    const depth = 8150;
+    const rawState = `{"c":${'['.repeat(depth)}1${']'.repeat(depth)}}`;
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, 1);
+    encoding.writeVarUint(encoder, 42);
+    encoding.writeVarUint(encoder, 1);
+    encoding.writeVarString(encoder, rawState);
+    const update = encoding.toUint8Array(encoder);
+
+    expect(update.byteLength).toBeLessThanOrEqual(16 * 1024);
+    expect(decodeAwarenessUpdate(update)).toBeNull();
+  });
 });

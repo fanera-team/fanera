@@ -706,7 +706,7 @@ describe('Collab-шлюз (e2e)', () => {
     );
     expect(item).toBeDefined();
     expect(item && decodeAwareness(item.update)).toEqual([
-      { clientID: 7002, clock: 2, state: null },
+      { clientID: 7002, clock: 1, state: null },
     ]);
   });
 
@@ -872,6 +872,57 @@ describe('Collab-шлюз (e2e)', () => {
     await expect(syncChunk(socket, payload)).resolves.toEqual({
       ok: true,
       next: 1,
+    });
+  });
+
+  it('RATE_LIMITED на куске активной передачи не сбрасывает её', async () => {
+    const { owner, board } = await createBoardWithMembers([]);
+    const socket = await connectMember(owner, board.id);
+    const transferId = randomUUID();
+    const update = blobUpdate('chunked-'.repeat(100));
+    const part = Math.ceil(update.byteLength / 3);
+    const first = chunkPayload(update.slice(0, part), {
+      transferId,
+      index: 0,
+      total: 3,
+    });
+    const second = chunkPayload(update.slice(part, part * 2), {
+      transferId,
+      index: 1,
+      total: 3,
+    });
+    const third = chunkPayload(update.slice(part * 2), {
+      transferId,
+      index: 2,
+      total: 3,
+    });
+
+    await expect(syncChunk(socket, first)).resolves.toEqual({
+      ok: true,
+      next: 1,
+    });
+
+    // Тратим оставшиеся токены и получаем RATE_LIMITED на втором куске.
+    const spent = Array.from(
+      { length: COLLAB_LIMITS.docUpdate.burst - 1 },
+      () => docUpdate(socket, stickerUpdate('spent')),
+    );
+    const results = await Promise.all(spent);
+    expect(results.every((result) => result.ok)).toBe(true);
+    await expect(syncChunk(socket, second)).resolves.toEqual({
+      ok: false,
+      code: 'RATE_LIMITED',
+    });
+
+    // Передача жива: после паузы тот же кусок принимается, затем последний.
+    advanceRateLimiterClock(RATE_REFILL_MS);
+    await expect(syncChunk(socket, second)).resolves.toEqual({
+      ok: true,
+      next: 2,
+    });
+    await expect(syncChunk(socket, third)).resolves.toEqual({
+      ok: true,
+      n: COLLAB_LIMITS.docUpdate.burst,
     });
   });
 

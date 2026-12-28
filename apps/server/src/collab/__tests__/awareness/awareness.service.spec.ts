@@ -128,7 +128,7 @@ describe('AwarenessService', () => {
     expect(service.statesForBoard(boardId)).toEqual([]);
   });
 
-  it('при отключении рассылает удаление с увеличенным clock', () => {
+  it('при отключении рассылает удаление с тем же clock', () => {
     const service = new AwarenessService();
     service.acceptUpdate(
       's-1',
@@ -142,7 +142,7 @@ describe('AwarenessService', () => {
     expect(removal?.item.userId).toBe(userId);
     expect(
       removal?.item.update && decodeAwareness(removal.item.update),
-    ).toEqual([{ clientID: 7, clock: 3, state: null }]);
+    ).toEqual([{ clientID: 7, clock: 2, state: null }]);
     expect(service.statesForBoard(boardId)).toEqual([]);
     expect(service.removeSocket('s-1')).toBeNull();
   });

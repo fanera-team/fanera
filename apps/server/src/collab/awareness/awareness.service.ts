@@ -81,8 +81,10 @@ export class AwarenessService {
     // Клиент уже сам сообщил об уходе — рассылать нечего.
     if (!removed || removed.state === null) return null;
 
+    // Удаление уходит с тем же clock: y-protocols принимает null с равной
+    // версией, а следующее состояние с clock + 1 уже проходит как более новое.
     const update = encodeAwarenessEntries([
-      { clientID, clock: removed.clock + 1, state: null },
+      { clientID, clock: removed.clock, state: null },
     ]);
     return { boardId, item: { update, userId } };
   }
