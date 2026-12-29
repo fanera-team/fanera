@@ -12,7 +12,9 @@ import { useGestureCancellation } from './useGestureCancellation'
 
 export type StickyCorner = 'nw' | 'ne' | 'sw' | 'se'
 type Operation = 'move' | StickyCorner
-type Bounds = Pick<BoardSticky, 'x' | 'y' | 'w' | 'h'>
+type Position = Pick<BoardSticky, 'x' | 'y'>
+type Bounds = Position & Pick<BoardSticky, 'w' | 'h'>
+type TransformPatch = Partial<Bounds>
 
 function resize(sticky: BoardSticky, corner: StickyCorner, dx: number, dy: number): Bounds {
   const radians = (sticky.rotation * Math.PI) / 180
@@ -40,7 +42,7 @@ interface Gesture {
   clientY: number
   sticky: BoardSticky
   operation: Operation
-  getBounds: (event: PointerEvent) => Bounds
+  getBounds: (event: PointerEvent) => TransformPatch
   dragged: boolean
 }
 
@@ -48,7 +50,7 @@ export function useStickyTransform() {
   const store = useElementsStore()
   const document = useOptionalBoardDocument()
   const gesture = useRef<Gesture | null>(null)
-  const [preview, setPreview] = useState<{ id: string; bounds: Bounds } | null>(null)
+  const [preview, setPreview] = useState<{ id: string; bounds: TransformPatch } | null>(null)
   const [operation, setOperation] = useState<Operation | null>(null)
 
   const cancel = useCallback(() => {
@@ -114,7 +116,7 @@ export function useStickyTransform() {
           const dx = world.x - origin.x
           const dy = world.y - origin.y
           return operation === 'move'
-            ? { x: sticky.x + dx, y: sticky.y + dy, w: sticky.w, h: sticky.h }
+            ? { x: sticky.x + dx, y: sticky.y + dy }
             : resize(sticky, operation, dx, dy)
         },
       }
