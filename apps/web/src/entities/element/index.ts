@@ -21,7 +21,9 @@ export type { LayerMove } from './lib/z-order'
 export type { BoardSticky, StickyPatch, StickyVerticalAlign } from './model/board-element'
 export { BoardSession, BoardElements } from './model/BoardElements'
 export {
+  BoardDocumentContext,
   addBoardElement,
+  createBoardDocument,
   deleteBoardElement,
   getBoardElements,
   moveBoardSticky,

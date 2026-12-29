@@ -3,11 +3,16 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { useCanvasStore } from '@/entities/canvas'
 import {
+  BoardDocumentContext,
   ElementEnum,
   ShapeEnum,
   SHAPE_COLOR_PALETTE,
+  addBoardElement,
+  createBoardDocument,
   createElementsStore,
+  createStickyElement,
   ElementsContext,
+  getBoardElements,
 } from '@/entities/element'
 import type { StickyColor } from '@/shared/components/ui'
 import { useCreateShape } from './useCreateShape'
@@ -52,6 +57,44 @@ describe('useCreateShape', () => {
     })
 
     expect(store.getState().elements).toHaveLength(2)
+  })
+
+  test('writes new shapes only to the document when both contexts are provided', () => {
+    const document = createBoardDocument('board-id')
+    const existing = createStickyElement({
+      x: 0,
+      y: 0,
+      w: 120,
+      h: 120,
+      z: '1',
+      createdBy: 'user-1',
+    })
+    addBoardElement(document, existing)
+
+    const { result } = renderHook(() => useCreateShape({ activeTool: 'shape', color: 'yellow' }), {
+      wrapper: ({ children }) =>
+        createElement(
+          ElementsContext.Provider,
+          { value: store },
+          createElement(BoardDocumentContext, { value: document }, children),
+        ),
+    })
+
+    act(() => {
+      result.current.handleCanvasClick?.({ x: 300, y: 300 })
+      result.current.handleCanvasClick?.({ x: 400, y: 400 })
+    })
+
+    expect(store.getState().elements).toEqual([])
+
+    const elements = getBoardElements(document)
+    expect(elements).toHaveLength(3)
+
+    const created = elements.filter((element) => element.id !== existing.id)
+    expect(created).toHaveLength(2)
+    expect(created).toMatchObject([{ type: ElementEnum.SHAPE }, { type: ElementEnum.SHAPE }])
+    expect(created[0].z > existing.z).toBe(true)
+    expect(created[1].z > created[0].z).toBe(true)
   })
 
   test('creates elements with increasing order keys', () => {
