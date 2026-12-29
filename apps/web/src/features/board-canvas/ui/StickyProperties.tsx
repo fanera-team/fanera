@@ -8,7 +8,10 @@ import {
   STICKY_FONT_SIZES,
   STICKY_TEXT_COLORS,
   getLayerDestination,
+  moveBoardSticky,
+  updateBoardElement,
   useElementsStore,
+  useOptionalBoardDocument,
   type BoardSticky,
   type LayerMove,
 } from '@/entities/element'
@@ -63,8 +66,17 @@ interface StickyPropertiesProps {
 export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyPropertiesProps) {
   const { t } = useTranslation('ui')
   const store = useElementsStore()
+  const document = useOptionalBoardDocument()
   const opacityId = useId()
   const { updateSticky, moveSticky } = store.getState()
+  const update = (patch: Parameters<typeof updateSticky>[1]) => {
+    if (document) updateBoardElement(document, sticky.id, patch)
+    else updateSticky(sticky.id, patch)
+  }
+  const move = (layerMove: LayerMove) => {
+    if (document) moveBoardSticky(document, sticky.id, layerMove)
+    else moveSticky(sticky.id, layerMove)
+  }
   const style = getStickyStyle(sticky.style)
   const opacity = Math.round((sticky.opacity ?? 1) * 100)
 
@@ -81,13 +93,13 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
           label={t('board.sticky.textColor')}
           colors={STICKY_TEXT_COLORS}
           value={style.color}
-          onChange={(color) => updateSticky(sticky.id, { style: { color } })}
+          onChange={(color) => update({ style: { color } })}
         />
         <StickySwatches
           label={t('board.sticky.background')}
           colors={STICKY_BACKGROUNDS}
           value={style.fill}
-          onChange={(fill) => updateSticky(sticky.id, { style: { fill } })}
+          onChange={(fill) => update({ style: { fill } })}
         />
         <div>
           <div className="mb-[9px]">{t('board.sticky.fontFamily')}</div>
@@ -105,7 +117,7 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
                 variant="sticky"
                 size="sticky-font"
                 aria-pressed={style.fontSize === fontSize}
-                onClick={() => updateSticky(sticky.id, { style: { fontSize } })}
+                onClick={() => update({ style: { fontSize } })}
               >
                 {t('board.sticky.fontSizes.' + label)}
               </Button>
@@ -126,7 +138,7 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
                 variant="sticky"
                 size="sticky-alignment"
                 aria-pressed={style.textAlign === textAlign}
-                onClick={() => updateSticky(sticky.id, { style: { textAlign } })}
+                onClick={() => update({ style: { textAlign } })}
               >
                 {t('board.sticky.align.' + textAlign)}
               </Button>
@@ -144,7 +156,7 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
                 variant="sticky"
                 size="sticky-alignment"
                 aria-pressed={(sticky.verticalAlign ?? 'middle') === verticalAlign}
-                onClick={() => updateSticky(sticky.id, { verticalAlign })}
+                onClick={() => update({ verticalAlign })}
               >
                 {t('board.sticky.align.' + verticalAlign)}
               </Button>
@@ -162,9 +174,7 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
             aria-valuetext={t('board.sticky.opacityValue', { value: opacity })}
             style={{ '--sticky-opacity-value': opacity + '%' } as CSSProperties}
             className="sticky-opacity h-6 mt-[7px] w-full"
-            onChange={(event) =>
-              updateSticky(sticky.id, { opacity: event.currentTarget.valueAsNumber / 100 })
-            }
+            onChange={(event) => update({ opacity: event.currentTarget.valueAsNumber / 100 })}
           />
           <div
             aria-hidden="true"
@@ -177,16 +187,16 @@ export function StickyProperties({ sticky, layerIndex, lastLayerIndex }: StickyP
         <fieldset>
           <legend className="mb-[9px]">{t('board.sticky.layers')}</legend>
           <div className="gap-2 flex flex-wrap">
-            {layerActions.map(({ move, Icon }) => (
+            {layerActions.map(({ move: layerMove, Icon }) => (
               <Button
-                key={move}
+                key={layerMove}
                 type="button"
                 variant="sticky"
                 size="sticky-layer"
-                disabled={getLayerDestination(move, layerIndex, lastLayerIndex) === layerIndex}
-                aria-label={t('board.sticky.layer.' + move)}
-                title={t('board.sticky.layer.' + move)}
-                onClick={() => moveSticky(sticky.id, move)}
+                disabled={getLayerDestination(layerMove, layerIndex, lastLayerIndex) === layerIndex}
+                aria-label={t('board.sticky.layer.' + layerMove)}
+                title={t('board.sticky.layer.' + layerMove)}
+                onClick={() => move(layerMove)}
               >
                 <Icon size={18} aria-hidden="true" />
               </Button>

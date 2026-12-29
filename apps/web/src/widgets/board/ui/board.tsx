@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'zustand'
 import { useBoardToolShortcuts } from '@/features/board-controls'
 import { BoardCanvas } from '@/features/board-canvas'
 import {
@@ -11,6 +12,7 @@ import {
   useCanvasStore,
   zoomCameraToMiddle,
 } from '@/entities/canvas'
+import { useElementsStore } from '@/entities/element'
 import {
   BoardToolbar,
   BoardZoomControl,
@@ -22,6 +24,7 @@ import { useResizeObserver } from '@/shared/lib/hooks'
 import { cn } from '@/shared/lib/utils'
 
 const DISABLED_TOOLS: readonly BoardTool[] = ['arrow', 'text', 'shape']
+const READ_ONLY_DISABLED_TOOLS: readonly BoardTool[] = ['sticky', 'arrow', 'text', 'shape']
 
 export interface BoardProps {
   className?: string
@@ -34,14 +37,18 @@ export function Board({ className }: BoardProps) {
 
   const canvasContainer = useRef<HTMLDivElement>(null)
   const containerSize = useResizeObserver(canvasContainer)
+  const store = useElementsStore()
+  const readOnly = useStore(store, (state) => state.readOnly)
+  const disabledTools = readOnly ? READ_ONLY_DISABLED_TOOLS : DISABLED_TOOLS
+  const currentTool = readOnly ? 'select' : activeTool
   const camera = useCanvasStore((state) => state.camera)
   const gridVisible = useCanvasStore((state) => state.gridVisible)
   const setGridVisible = useCanvasStore((state) => state.setGridVisible)
 
   useBoardToolShortcuts({
-    activeTool,
+    activeTool: currentTool,
     onToolChange: setActiveTool,
-    disabledTools: DISABLED_TOOLS,
+    disabledTools,
   })
 
   function zoomBy(step: number) {
@@ -74,9 +81,9 @@ export function Board({ className }: BoardProps) {
       <div className="inset-0 p-4 pointer-events-none absolute flex flex-col justify-between">
         <div className="flex justify-center">
           <BoardToolbar
-            activeTool={activeTool}
+            activeTool={currentTool}
             onToolChange={setActiveTool}
-            disabledTools={DISABLED_TOOLS}
+            disabledTools={disabledTools}
             className="pointer-events-auto"
           />
         </div>

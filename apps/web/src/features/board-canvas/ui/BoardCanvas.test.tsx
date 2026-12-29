@@ -5,7 +5,14 @@ import { ElementEnum, ShapeEnum, type ShapeElement } from '@fanera/contracts'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { ReactNode } from 'react'
 import { useCanvasStore } from '@/entities/canvas'
-import { createStickyElement, createElementsStore, ElementsContext } from '@/entities/element'
+import {
+  BoardDocumentContext,
+  addBoardElement,
+  createBoardDocument,
+  createElementsStore,
+  createStickyElement,
+  ElementsContext,
+} from '@/entities/element'
 import { BoardCanvas } from './BoardCanvas'
 
 let store: ReturnType<typeof createElementsStore>
@@ -19,6 +26,7 @@ interface StageProps {
   className?: string
   children?: ReactNode
   onClick?: (event: KonvaEventObject<MouseEvent>) => void
+  onPointerDblClick?: (event: KonvaEventObject<PointerEvent>) => void
 }
 
 interface LayerProps {
@@ -33,31 +41,40 @@ vi.mock('react-konva', async () => {
   const { forwardRef, useImperativeHandle, useRef } = await import('react')
 
   return {
-    Stage: forwardRef(({ width, height, className, children, onClick }: StageProps, ref) => {
-      const content = useRef<HTMLDivElement>(null)
-      useImperativeHandle(ref, () => ({ getContent: () => content.current }))
-      return (
-        <div
-          ref={content}
-          data-testid="stage"
-          data-width={String(width)}
-          data-height={String(height)}
-          className={className}
-          onClick={(domEvent) => {
-            const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
-              .split(',')
-              .map(Number)
+    Stage: forwardRef(
+      ({ width, height, className, children, onClick, onPointerDblClick }: StageProps, ref) => {
+        const content = useRef<HTMLDivElement>(null)
+        useImperativeHandle(ref, () => ({ getContent: () => content.current }))
+        return (
+          <div
+            ref={content}
+            data-testid="stage"
+            data-width={String(width)}
+            data-height={String(height)}
+            className={className}
+            onClick={(domEvent) => {
+              const [x, y] = (domEvent.currentTarget.getAttribute('data-pointer') ?? '0,0')
+                .split(',')
+                .map(Number)
 
-            onClick?.({
-              evt: { button: domEvent.button },
-              currentTarget: { getStage: () => ({ getPointerPosition: () => ({ x, y }) }) },
-            } as unknown as KonvaEventObject<MouseEvent>)
-          }}
-        >
-          {children}
-        </div>
-      )
-    }),
+              onClick?.({
+                evt: { button: domEvent.button },
+                currentTarget: { getStage: () => ({ getPointerPosition: () => ({ x, y }) }) },
+              } as unknown as KonvaEventObject<MouseEvent>)
+            }}
+            onDoubleClick={(domEvent) => {
+              const stickyId = domEvent.currentTarget.getAttribute('data-sticky-id')
+              onPointerDblClick?.({
+                evt: { button: domEvent.button, target: domEvent.target },
+                target: stickyId ? { findAncestor: () => ({ id: () => stickyId }) } : undefined,
+              } as unknown as KonvaEventObject<PointerEvent>)
+            }}
+          >
+            {children}
+          </div>
+        )
+      },
+    ),
     Layer: forwardRef(({ x = 0, y = 0, scaleX = 1, scaleY = 1, children }: LayerProps, ref) => {
       useImperativeHandle(ref, () => ({ position: () => ({ x, y }), scaleX: () => scaleX }))
       return (
@@ -166,6 +183,90 @@ describe('BoardCanvas', () => {
     expect(rects).toHaveLength(2)
     expect(rects[0]).toHaveAttribute('data-fill', '#ffe99e')
     expect(rects[1]).toHaveAttribute('data-fill', '#f8dde3')
+  })
+
+  test('opens the editor on double click for a sticker from the board document', () => {
+    const boardDocument = createBoardDocument('board-id')
+    const sticky = createStickyElement({
+      x: 10,
+      y: 20,
+      w: 100,
+      h: 50,
+      z: '1',
+      createdBy: element.createdBy,
+    })
+    addBoardElement(boardDocument, sticky)
+    expect(store.getState().elements).toHaveLength(0)
+
+    render(<BoardCanvas width={800} height={600} onClick={null} />, {
+      wrapper: ({ children }) => (
+        <BoardDocumentContext value={boardDocument}>
+          <ElementsContext value={store}>{children}</ElementsContext>
+        </BoardDocumentContext>
+      ),
+    })
+
+    const stage = screen.getByTestId('stage')
+    stage.setAttribute('data-sticky-id', sticky.id)
+    fireEvent.doubleClick(stage)
+
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    expect(store.getState().elements).toHaveLength(0)
+  })
+
+  test('asks before deleting the selected element and leaves it unchanged on cancel', async () => {
+    const user = userEvent.setup()
+    const sticky = {
+      ...createStickyElement({
+        x: 10,
+        y: 20,
+        w: 100,
+        h: 50,
+        z: '1',
+        createdBy: element.createdBy,
+      }),
+      text: 'Keep me',
+    }
+    store.getState().addElement(sticky)
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
+
+    await user.click(screen.getByRole('button', { name: /Keep me/ }))
+    await user.keyboard('{Enter}')
+    fireEvent.keyDown(window, { key: 'Delete' })
+
+    expect(store.getState().elements).toContainEqual(sticky)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(store.getState().elements).toContainEqual(sticky)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('deletes the selected element only after confirmation', async () => {
+    const user = userEvent.setup()
+    const sticky = {
+      ...createStickyElement({
+        x: 10,
+        y: 20,
+        w: 100,
+        h: 50,
+        z: '1',
+        createdBy: element.createdBy,
+      }),
+      text: 'Delete me',
+    }
+    store.getState().addElement(sticky)
+    render(<BoardCanvas width={800} height={600} onClick={null} />, { wrapper })
+
+    await user.click(screen.getByRole('button', { name: /Delete me/ }))
+    await user.keyboard('{Enter}')
+    fireEvent.keyDown(window, { key: 'Backspace' })
+
+    expect(store.getState().elements).toContainEqual(sticky)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(store.getState().elements).not.toContainEqual(sticky)
   })
 
   test('reports the pointer position on a left mouse button click', async () => {

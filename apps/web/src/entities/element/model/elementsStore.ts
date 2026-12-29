@@ -6,16 +6,23 @@ import { compareByZ, getLayerDestination, nextZKeyFrom, type LayerMove } from '.
 
 interface ElementsState {
   elements: BoardElement[]
+  readOnly: boolean
+  setReadOnly: (readOnly: boolean) => void
   addElement: (element: BoardElement) => void
   addElements: (elements: BoardElement[]) => void
+  removeElement: (id: string) => void
   updateSticky: (id: string, patch: StickyPatch) => void
   moveSticky: (id: string, move: LayerMove) => void
 }
 
 const initializeElements: StateCreator<ElementsState> = (set) => ({
   elements: [],
+  readOnly: false,
+  setReadOnly: (readOnly) => set({ readOnly }),
   addElement: (element) => set((state) => ({ elements: [...state.elements, element] })),
   addElements: (elements) => set((state) => ({ elements: [...state.elements, ...elements] })),
+  removeElement: (id) =>
+    set((state) => ({ elements: state.elements.filter((element) => element.id !== id) })),
   updateSticky: (id, patch) =>
     set(({ elements }) => ({
       elements: elements.map((element) =>
@@ -62,8 +69,12 @@ const initializeElements: StateCreator<ElementsState> = (set) => ({
 export const createElementsStore = () => createStore(initializeElements)
 export const ElementsContext = createContext<ReturnType<typeof createElementsStore> | null>(null)
 
+export function useOptionalElementsStore() {
+  return useContext(ElementsContext)
+}
+
 export function useElementsStore() {
-  const store = useContext(ElementsContext)
+  const store = useOptionalElementsStore()
   if (!store) throw new Error('BoardElements provider is missing')
   return store
 }

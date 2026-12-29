@@ -405,6 +405,21 @@ test('доски изолированы, при возврате остаётс�
   await expect(page.getByRole('complementary', { name: 'Sticky note properties' })).toHaveCount(0)
 })
 
+test('перезагрузка страницы восстанавливает содержимое доски из IndexedDB', async ({ page }) => {
+  const { x, y } = await openBoard(page)
+  await chooseSticky(page)
+  await page.mouse.click(x + 600, y + 300)
+  await editorOn(page).fill('After reload')
+  await editorOn(page).press('Enter')
+  const note = page.getByRole('button', { name: 'Edit sticky note “After reload”' })
+  await expect(note).toBeVisible()
+
+  await page.reload()
+
+  await expect(page.locator('canvas')).toBeVisible()
+  await expect(note).toBeVisible()
+})
+
 test('после выхода второй пользователь не видит стикеры предыдущей сессии', async ({ page }) => {
   const { x, y } = await openBoard(page)
   const id = new URL(page.url()).pathname.split('/').pop()!

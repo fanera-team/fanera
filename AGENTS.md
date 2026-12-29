@@ -98,8 +98,7 @@ Fanera — командный проект курса Ulbi TV (3 поток). Ц
 
 #### Фронтенд (`apps/web`)
 
-- Сейчас есть: React 19, Vite, TypeScript, Tailwind CSS 4, TanStack Query, Zustand, shadcn/ui.
-- В плане: Yjs + `y-indexeddb`, socket.io-client, React Hook Form + Zod. Библиотеку холста выбирают в прототипе (задача T0-04).
+- Сейчас есть: React 19, Vite, TypeScript, Tailwind CSS 4, TanStack Query, Zustand, shadcn/ui, Konva, Yjs + `y-indexeddb`, socket.io-client, React Hook Form + Zod.
 
 #### Бэкенд (`apps/server`)
 

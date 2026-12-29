@@ -12,7 +12,7 @@ export function AuthenticatedRoute() {
       user={user}
       onSignOut={logout.isPending ? undefined : () => logout.mutate(undefined)}
     >
-      <BoardSession key={user.id}>
+      <BoardSession key={user.id} userId={user.id}>
         <Outlet />
       </BoardSession>
     </AuthenticatedLayout>
