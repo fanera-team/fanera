@@ -270,4 +270,51 @@ describe('authentication', () => {
     expect(socketMock.io.reconnection).toHaveBeenCalledWith(false)
     provider.destroy()
   })
+
+  it('does not reconnect from a stale refresh after an explicit disconnect', async () => {
+    let resolveRefresh: (value: unknown) => void = () => {}
+    refreshSessionMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRefresh = resolve
+      }),
+    )
+    const provider = createBoardCollabProvider('board-id', new Y.Doc())
+    provider.connect()
+
+    fire('connect_error', unauthorizedError())
+    await vi.waitFor(() => expect(refreshSessionMock).toHaveBeenCalledTimes(1))
+
+    provider.disconnect()
+    resolveRefresh({ accessToken: 'new-token' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(socketMock.connect).toHaveBeenCalledTimes(1)
+
+    provider.connect()
+    expect(socketMock.connect).toHaveBeenCalledTimes(2)
+    provider.destroy()
+  })
+
+  it('ignores a failed stale refresh after an explicit disconnect', async () => {
+    let resolveRefresh: (value: unknown) => void = () => {}
+    refreshSessionMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRefresh = resolve
+      }),
+    )
+    const onConnectError = vi.fn()
+    const provider = createBoardCollabProvider('board-id', new Y.Doc(), { onConnectError })
+    provider.connect()
+
+    fire('connect_error', unauthorizedError())
+    await vi.waitFor(() => expect(refreshSessionMock).toHaveBeenCalledTimes(1))
+
+    provider.disconnect()
+    resolveRefresh(null)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(onConnectError).not.toHaveBeenCalled()
+    expect(socketMock.connect).toHaveBeenCalledTimes(1)
+    provider.destroy()
+  })
 })

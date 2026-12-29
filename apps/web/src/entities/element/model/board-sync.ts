@@ -49,9 +49,13 @@ export function createBoardCollabProvider(
   let destroyed = false
   // запрещает бесконечно повторять refresh при повторных ошибках авторизации
   let authRefreshAttempted = false
+  // поколение попытки подключения: connect, disconnect и остановка
+  // увеличивают его, чтобы незавершённый refresh стал устаревшим
+  let connectionGeneration = 0
 
   /** Отключает Socket.IO и выключает автоматические переподключения  */
   const stopConnection = () => {
+    connectionGeneration += 1
     socket.io.reconnection(false)
     socket.disconnect()
   }
@@ -102,9 +106,12 @@ export function createBoardCollabProvider(
     // клиент один раз обновляет сессию и переподключается
     if (parsed.data.code === 'UNAUTHORIZED' && !authRefreshAttempted) {
       authRefreshAttempted = true
+      // запоминаем поколение попытки: если до завершения refresh произойдёт
+      // явный disconnect или новый connect, его продолжение устареет
+      const generation = connectionGeneration
       void refreshSession()
         .then((session) => {
-          if (destroyed) return
+          if (destroyed || generation !== connectionGeneration) return
           if (session !== null) {
             socket.connect()
             return
@@ -113,7 +120,7 @@ export function createBoardCollabProvider(
           options.onConnectError?.(parsed.data)
         })
         .catch(() => {
-          if (destroyed) return
+          if (destroyed || generation !== connectionGeneration) return
           stopConnection()
           options.onConnectError?.(parsed.data)
         })
@@ -145,10 +152,12 @@ export function createBoardCollabProvider(
     undoManager,
     connect() {
       if (destroyed) return
+      connectionGeneration += 1
       authRefreshAttempted = false
       socket.connect()
     },
     disconnect() {
+      connectionGeneration += 1
       socket.disconnect()
     },
     destroy() {
