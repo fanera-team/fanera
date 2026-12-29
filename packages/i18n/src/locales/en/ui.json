@@ -31,8 +31,8 @@
     "pinSidebar": "Pin sidebar",
     "unpinSidebar": "Unpin sidebar",
     "sidebar": "Navigation",
-    "home": "Home",
     "spaces": "Spaces",
+    "allBoards": "All boards",
     "createSpace": "Create space",
     "userMenu": "User menu",
     "profile": "Profile",
@@ -53,12 +53,39 @@
   },
   "boards": {
     "title": "Boards",
-    "openBoard": "Open board"
+    "description": "All boards in the “{{workspace}}” workspace",
+    "updatedToday": "Updated today",
+    "updatedYesterday": "Updated yesterday",
+    "updatedAt": "Updated {{date}}",
+    "loading": "Loading boards",
+    "empty": "There are no boards in this workspace yet",
+    "emptyDescription": "Create the first board to start working together",
+    "errorTitle": "Could not load boards",
+    "errorDescription": "Check your connection and try again",
+    "retry": "Retry",
+    "retryWorkspaces": "Retry loading workspaces",
+    "refreshError": "Could not refresh the board list. The information shown may be out of date.",
+    "retryRefresh": "Retry refreshing boards",
+    "loadMore": "Load more",
+    "loadMoreError": "Could not load the next page of boards",
+    "actions": "Actions for {{title}}",
+    "titleField": {
+      "description": "Board names must be 1 to 200 characters long.",
+      "name": "Board name"
+    },
+    "create": {
+      "title": "Create board",
+      "submit": "Create",
+      "error": "Could not create the board. Try again."
+    },
+    "rename": {
+      "action": "Rename",
+      "title": "Rename board",
+      "error": "Could not rename the board. Try again."
+    }
   },
   "workspaces": {
     "title": "Workspaces",
-    "description": "Choose a workspace to open its boards",
-    "openBoards": "Open boards",
     "loading": "Loading workspaces",
     "emptyTitle": "No workspaces yet",
     "emptyDescription": "Create your first workspace to start working with boards",
@@ -180,18 +207,11 @@
       "apply": "Apply",
       "boardSettings": "Board settings"
     },
-    "workspaceRow": {
-      "baseName": "Fanera team",
-      "baseMeta": "3 boards · 5 members",
-      "editorName": "Learning project",
-      "editorMeta": "2 boards · 4 members",
-      "viewerName": "Personal notes",
-      "viewerMeta": "1 board · 2 members"
-    },
     "boardRow": {
       "baseTitle": "Release plan",
       "baseMeta": "Updated today",
       "basePeople": "2 online",
+      "catalogOwner": "User",
       "alternateTitle": "Onboarding scenarios",
       "alternateMeta": "Updated yesterday",
       "alternatePeople": "No participants"

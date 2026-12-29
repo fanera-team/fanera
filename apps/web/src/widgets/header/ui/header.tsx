@@ -60,7 +60,7 @@ export function Header({
             <Icon name="menu" />
           </Button>
         )}
-        <Logo size={24} kind="lockup" />
+        {!sidebarOpen && <Logo size={24} kind="lockup" />}
       </div>
 
       <div className="gap-2 sm:gap-3 flex items-center">

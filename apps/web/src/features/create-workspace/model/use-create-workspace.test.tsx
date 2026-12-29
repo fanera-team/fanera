@@ -45,6 +45,7 @@ it('отправляет один POST при двух отправках под
   })
 
   await waitFor(() => expect(onCreated).toHaveBeenCalledOnce())
+  expect(onCreated).toHaveBeenCalledWith(workspace)
   expect(fetchMock).toHaveBeenCalledOnce()
   expect(fetchMock).toHaveBeenCalledWith(
     '/api/workspaces',

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/shared/lib/i18n'
-import { BoardRow } from './board-row'
+import { BoardRow } from './BoardRow'
 
 type BoardRowBase = {
   title: string
@@ -68,6 +68,22 @@ describe('BoardRow', () => {
     render(<BoardRow {...BASE} preview={<span data-testid="board-preview" />} onOpen={vi.fn()} />)
 
     expect(screen.getByTestId('board-preview')).toBeInTheDocument()
+  })
+
+  it('показывает владельца и открывает доску с клавиатуры в каталоге', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    const { title, meta } = BASE
+
+    render(<BoardRow variant="catalog" title={title} meta={meta} owner="Fanera" onOpen={onOpen} />)
+
+    const row = screen.getByRole('button', { name: new RegExp(title) })
+    expect(row).toHaveTextContent(meta)
+    expect(row).toHaveTextContent('Fanera')
+    await user.tab()
+    expect(row).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(onOpen).toHaveBeenCalledOnce()
   })
 
   it('не выводит блок участников без данных', () => {

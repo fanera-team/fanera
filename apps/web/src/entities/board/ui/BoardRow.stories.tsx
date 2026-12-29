@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useTranslation } from 'react-i18next'
-import { BoardRow } from './board-row'
+import { BoardRow } from './BoardRow'
 
 type BoardRowStoryArgs = {
   titleKey: string
@@ -24,7 +24,7 @@ function BoardRowStory({ titleKey, metaKey, peopleKey }: BoardRowStoryArgs) {
 }
 
 const meta = {
-  title: 'Shared/UI/BoardRow',
+  title: 'Entities/Board/BoardRow',
   component: BoardRow,
 } satisfies Meta<typeof BoardRow>
 
@@ -69,4 +69,37 @@ function AllVariantsStory() {
 
 export const AllVariants: Story = {
   render: () => <AllVariantsStory />,
+}
+
+function CatalogStory() {
+  const { t } = useTranslation('ui')
+
+  return (
+    <div className="max-w-280">
+      <BoardRow
+        variant="catalog"
+        title={t('stories.boardRow.baseTitle')}
+        meta={t('stories.boardRow.baseMeta')}
+        owner={
+          <>
+            <span className="text-muted-foreground leading-4 block text-[11px]">
+              {t('roles.owner')}
+            </span>
+            <span className="block">{t('stories.boardRow.catalogOwner')}</span>
+          </>
+        }
+        onOpen={() => undefined}
+      />
+    </div>
+  )
+}
+
+export const CatalogLight: Story = {
+  globals: { theme: 'light' },
+  render: () => <CatalogStory />,
+}
+
+export const CatalogDark: Story = {
+  globals: { theme: 'dark' },
+  render: () => <CatalogStory />,
 }

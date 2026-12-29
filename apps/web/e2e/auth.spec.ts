@@ -55,16 +55,17 @@ test('регистрация, восстановление сессии посл
   await page.getByLabel('Email').fill('anna@example.com')
   await page.getByLabel('Пароль').fill('test-password')
   await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
-  await expect(page).toHaveURL('/workspaces')
-  await expect(page.getByRole('heading', { name: 'Рабочие пространства' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Пока нет рабочих пространств' })).toBeVisible()
+  await expect(page).toHaveURL('/')
+  const dialog = page.getByRole('dialog', { name: 'Создать пространство' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: 'Название пространства' })).toBeFocused()
   expect(await context.cookies()).toContainEqual(
     expect.objectContaining({ name: 'rt', httpOnly: true }),
   )
 
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Рабочие пространства' })).toBeVisible()
-  await expect(page).toHaveURL('/workspaces')
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('dialog', { name: 'Создать пространство' })).toBeVisible()
   await page.getByRole('button', { name: 'Меню пользователя' }).click()
   await page.getByRole('menuitem', { name: 'Выйти' }).click()
   await expect(page).toHaveURL('/login')
@@ -99,7 +100,6 @@ test('показывает ошибку 401 при входе с неверны�
 
 for (const path of [
   '/',
-  '/workspaces',
   '/w/2841e293-0869-456f-a9f1-633f7b6218d4',
   '/b/00d771f2-4c28-4d24-8b05-299eb7ab6001',
 ]) {

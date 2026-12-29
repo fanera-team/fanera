@@ -73,7 +73,8 @@ export function Board({ className }: BoardProps) {
         <BoardCanvas
           width={containerSize.width}
           height={containerSize.height}
-          activeTool={currentTool}
+          activeTool={activeTool}
+          onToolChange={setActiveTool}
         />
       </div>
 
