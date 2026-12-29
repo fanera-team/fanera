@@ -15,7 +15,7 @@ export function AuthenticatedRoute() {
       onHome={() => void navigate(routes.workspaces)}
       onSignOut={logout.isPending ? undefined : () => logout.mutate(undefined)}
     >
-      <BoardSession key={user.id}>
+      <BoardSession key={user.id} userId={user.id}>
         <Outlet />
       </BoardSession>
     </AuthenticatedLayout>
