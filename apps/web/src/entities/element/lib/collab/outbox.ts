@@ -75,6 +75,8 @@ export function createOutbox(
     flush,
     destroy() {
       if (timer !== null) clearTimeout(timer)
+      pendingUpdates = []
+      inFlightUpdate = null
       socket.off('disconnect', handleDisconnect)
     },
   }

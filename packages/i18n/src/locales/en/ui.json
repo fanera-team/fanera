@@ -148,7 +148,8 @@
       "saving": "Saving",
       "offline": "No connection",
       "error": "Save failed"
-    }
+    },
+    "changesNotApplied": "Your unsaved changes were not applied"
   },
   "stories": {
     "button": {

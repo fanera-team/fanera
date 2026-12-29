@@ -6,6 +6,8 @@ import { compareByZ, getLayerDestination, nextZKeyFrom, type LayerMove } from '.
 
 interface ElementsState {
   elements: BoardElement[]
+  readOnly: boolean
+  setReadOnly: (readOnly: boolean) => void
   addElement: (element: BoardElement) => void
   addElements: (elements: BoardElement[]) => void
   removeElement: (id: string) => void
@@ -15,6 +17,8 @@ interface ElementsState {
 
 const initializeElements: StateCreator<ElementsState> = (set) => ({
   elements: [],
+  readOnly: false,
+  setReadOnly: (readOnly) => set({ readOnly }),
   addElement: (element) => set((state) => ({ elements: [...state.elements, element] })),
   addElements: (elements) => set((state) => ({ elements: [...state.elements, ...elements] })),
   removeElement: (id) =>

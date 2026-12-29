@@ -9,6 +9,8 @@ export type BoardDocument = {
   doc: Y.Doc
   elements: Y.Map<Y.Map<unknown>>
   meta: Y.Map<unknown>
+  /** Локальные записи запрещены, если сервер отказал в праве на редактирование. */
+  readOnly: boolean
 }
 
 export const BoardDocumentContext = createContext<BoardDocument | null>(null)
@@ -17,7 +19,10 @@ export const BoardDocumentContext = createContext<BoardDocument | null>(null)
 const elementModels = new WeakMap<Y.Map<unknown>, BoardElement>()
 
 /** Создаёт Y.Doc для доски и его коллекции элементов и мета-данных. */
-export function createBoardDocument(boardId: string): BoardDocument {
+export function createBoardDocument(
+  boardId: string,
+  options: { readOnly?: boolean } = {},
+): BoardDocument {
   const doc = new Y.Doc()
   const elements = doc.getMap<Y.Map<unknown>>('elements')
 
@@ -43,6 +48,7 @@ export function createBoardDocument(boardId: string): BoardDocument {
     doc,
     elements,
     meta: doc.getMap<unknown>('meta'),
+    readOnly: options.readOnly ?? false,
   }
 }
 
@@ -152,6 +158,7 @@ export function useBoardElementsYjs() {
 
 /** Добавляет элемент в Y.Doc одной локальной транзакцией с origin local. */
 export function addBoardElement(document: BoardDocument, element: BoardElement) {
+  if (document.readOnly) return
   document.doc.transact(() => {
     const target = new Y.Map<unknown>()
     document.elements.set(element.id, target)
@@ -161,11 +168,13 @@ export function addBoardElement(document: BoardDocument, element: BoardElement) 
 
 /** Удаляет элемент с указанным id одной локальной транзакцией с origin local. */
 export function deleteBoardElement(document: BoardDocument, id: string) {
+  if (document.readOnly) return
   document.doc.transact(() => document.elements.delete(id), COLLAB_ORIGINS.local)
 }
 
 /** Обновляет поля sticky в Y.Doc одной локальной транзакцией с origin local. */
 export function updateBoardElement(document: BoardDocument, id: string, patch: StickyPatch) {
+  if (document.readOnly) return
   document.doc.transact(() => {
     const element = document.elements.get(id)
     if (!element || element.get('type') !== 'sticky') return
@@ -204,6 +213,7 @@ export function updateBoardElement(document: BoardDocument, id: string, patch: S
 
 /** Перемещает sticky по слоям и обновляет затронутые z-ключи одной локальной транзакцией. */
 export function moveBoardSticky(document: BoardDocument, id: string, move: LayerMove) {
+  if (document.readOnly) return
   document.doc.transact(() => {
     const sorted = Array.from(document.elements.values(), readElement).sort(compareByZ)
     const index = sorted.findIndex((element) => element.id === id && element.type === 'sticky')

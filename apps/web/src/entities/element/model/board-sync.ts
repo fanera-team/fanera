@@ -161,6 +161,7 @@ export function createBoardCollabProvider(
       socket.disconnect()
     },
     destroy() {
+      if (destroyed) return
       destroyed = true
       socket.disconnect()
       // удаляем слушатели

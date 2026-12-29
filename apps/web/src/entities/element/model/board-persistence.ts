@@ -4,6 +4,7 @@ import type { BoardDocument } from './board-document'
 export type BoardPersistence = {
   whenSynced: Promise<void>
   destroy: () => Promise<void>
+  clear?: () => Promise<void>
 }
 
 /** Имя базы содержит пользователя, чтобы локальные копии не смешивались между аккаунтами. */
@@ -18,13 +19,29 @@ export function createBoardPersistence(
 ): BoardPersistence | null {
   if (typeof indexedDB === 'undefined') return null
 
-  const persistence = new IndexeddbPersistence(
-    getBoardDatabaseName(userId, document.boardId),
-    document.doc,
-  )
+  const name = getBoardDatabaseName(userId, document.boardId)
+  const persistence = new IndexeddbPersistence(name, document.doc)
+  let destroyed = false
+
+  const destroy = async () => {
+    if (destroyed) return
+    destroyed = true
+    await persistence.destroy()
+  }
 
   return {
     whenSynced: persistence.whenSynced.then(() => undefined),
-    destroy: () => persistence.destroy(),
+    destroy,
+    async clear() {
+      await destroy()
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(name)
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(request.error ?? new Error('Failed to clear board storage'))
+        // Другая вкладка может держать соединение; ждать её закрытия нельзя,
+        // иначе восстановление документа зависнет без обратной связи.
+        request.onblocked = () => resolve()
+      })
+    },
   }
 }

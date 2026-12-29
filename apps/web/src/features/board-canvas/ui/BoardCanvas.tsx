@@ -79,6 +79,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
   const [hoveringSticky, setHoveringSticky] = useState(false)
   const [background, setBackground] = useState<string>(STICKY_BACKGROUNDS.yellow)
   const gridVisible = useCanvasStore((state) => state.gridVisible)
+  const readOnly = useStore(store, (state) => state.readOnly)
   const legacyElements = useStore(store, (state) => state.elements)
   const elements = yjsElements ?? legacyElements
   const orderedElements = useMemo(() => [...elements].sort(compareByZ), [elements])
@@ -119,9 +120,11 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
   const startTransform = transform.start
   const onResize = useCallback(
     (sticky: BoardSticky, event: PointerEvent, corner: StickyCorner) => {
-      if (stageContent) startTransform(event, sticky, corner, stageContent, getRenderedCamera)
+      if (!readOnly && stageContent) {
+        startTransform(event, sticky, corner, stageContent, getRenderedCamera)
+      }
     },
-    [stageContent, startTransform, getRenderedCamera],
+    [stageContent, startTransform, getRenderedCamera, readOnly],
   )
 
   const attachStage = useCallback((stage: StageType | null) => {
@@ -144,6 +147,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       const previousText = session.sticky.text ?? ''
       if (
         save &&
+        !readOnly &&
         editor?.dataset.stickyEditor === session.sticky.id &&
         editor.value !== previousText
       ) {
@@ -156,8 +160,12 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
         requestAnimationFrame(() => session.trigger?.focus({ preventScroll: true }))
       }
     },
-    [document, store],
+    [document, readOnly, store],
   )
+
+  useEffect(() => {
+    if (readOnly) finishEdit(false)
+  }, [finishEdit, readOnly])
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -172,7 +180,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
         setSelectedId(null)
         return
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
+      if (!readOnly && (event.key === 'Delete' || event.key === 'Backspace') && selectedId) {
         const target = event.target
         if (
           target instanceof HTMLElement &&
@@ -190,24 +198,25 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       window.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('keydown', onEscape)
     }
-  }, [document, finishEdit, selectedId, store])
+  }, [document, finishEdit, readOnly, selectedId, store])
 
   const startEdit = useCallback(
     (sticky: BoardSticky, trigger?: HTMLButtonElement) => {
-      if (sessionRef.current?.sticky.id === sticky.id) return
+      if (readOnly || sessionRef.current?.sticky.id === sticky.id) return
       finishEdit(true)
       sessionRef.current = { sticky, trigger }
       setSelectedId(sticky.id)
       setEditingId(sticky.id)
     },
-    [finishEdit],
+    [finishEdit, readOnly],
   )
 
   const { previewRef, cancel, start, move, finish } = useStickyPlacement({
-    enabled: activeTool === 'sticky',
+    enabled: activeTool === 'sticky' && !readOnly,
     stageContent,
     getCamera: getRenderedCamera,
     onPlace: (bounds) => {
+      if (readOnly) return
       const { elements, addElement } = store.getState()
       const sticky = createStickyElement({
         ...bounds,
@@ -223,6 +232,13 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
 
   if (!width || !height) return null
 
+  function findSticky(id: string) {
+    const element =
+      elements.find((candidate) => candidate.id === id) ??
+      (document ? getBoardElements(document).find((candidate) => candidate.id === id) : undefined)
+    return element?.type === ElementEnum.STICKY ? element : undefined
+  }
+
   function onPointerDown(event: KonvaEventObject<PointerEvent>) {
     if (event.evt.button !== 0) {
       cancel()
@@ -230,9 +246,10 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
     }
     // Konva handles the native event before the resize handle's React handler.
     if (consumedPointer.current === event.evt || isStickyOverlayControl(event.evt.target)) return
+    if (readOnly) return
     const id = stickyIdAt(event)
-    const sticky = id && elements.find((element) => element.id === id)
-    if (sticky && sticky.type === ElementEnum.STICKY && stageContent) {
+    const sticky = id && findSticky(id)
+    if (sticky && stageContent) {
       setSelectedId(sticky.id)
       transform.start(event.evt, sticky, 'move', stageContent, getRenderedCamera)
       return
@@ -254,6 +271,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
 
   function onPointerDoubleClick(event: KonvaEventObject<PointerEvent>) {
     if (
+      readOnly ||
       event.evt.button !== 0 ||
       isStickyOverlayControl(event.evt.target) ||
       transform.isDragging()
@@ -261,12 +279,13 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
       return
     const id = stickyIdAt(event)
     if (!id) return
-    const sticky = elements.find((element) => element.id === id)
-    if (sticky?.type === ElementEnum.STICKY) startEdit(sticky)
+    const sticky = findSticky(id)
+    if (sticky) startEdit(sticky)
   }
 
   function clickHandle(event: KonvaEventObject<MouseEvent>) {
     if (
+      readOnly ||
       event.evt.button !== 0 ||
       consumedPointer.current ||
       isStickyOverlayControl(event.evt.target) ||
@@ -362,13 +381,14 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
           stageContent,
         )}
 
-      {selected?.type === ElementEnum.STICKY ? (
+      {!readOnly && selected?.type === ElementEnum.STICKY ? (
         <StickyProperties
           sticky={selected}
           layerIndex={selectedIndex}
           lastLayerIndex={orderedElements.length - 1}
         />
       ) : (
+        !readOnly &&
         activeTool === 'sticky' && (
           <div className="border-border bg-card shadow-sticky-panel bottom-4 left-4 rounded-xl p-3 absolute z-10 border">
             <StickySwatches
@@ -388,7 +408,7 @@ export function BoardCanvas({ width, height, activeTool, onClick }: BoardCanvasP
         }}
         title={t('confirmDialog.confirm')}
         onConfirm={() => {
-          if (deleteTargetId) {
+          if (deleteTargetId && !readOnly) {
             if (document) deleteBoardElement(document, deleteTargetId)
             else store.getState().removeElement(deleteTargetId)
             setSelectedId(null)
